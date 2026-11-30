@@ -31,16 +31,8 @@ test('Primary CI preserves desktop and mobile checks and authenticated test disc
   const ci = workflow('build-staging.yml');
   assert.match(ci, /node --test tests\/\*\.test\.mjs tests\/live\/\*\.test\.mjs/);
   assert.match(ci, /npm run test:e2e/);
-  for (const path of [
-    'playwright.live.config.js',
-    'tests/live/authenticated.spec.js',
-    'tests/live/safe-reporter.cjs',
-    'tests/live/safety.mjs',
-    'scripts/live-staging-tests.mjs',
-  ]) {
-    assert.ok(ci.includes('node --check ' + path), path);
-  }
-  assert.match(ci, /npx playwright test --config=playwright\.live\.config\.js --list/);
+  assert.match(ci, /npm run test:live-preflight/);
+  assert.doesNotMatch(ci, /node --check tests\/live\/authenticated\.spec\.js/);
   assert.match(ci, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   assert.match(ci, /actions\/deploy-pages@v4/);
   assert.match(ci, /id: ci-mode/);

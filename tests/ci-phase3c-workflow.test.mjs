@@ -21,8 +21,7 @@ test('change-aware build uses base-SHA trusted code and immutable PR diffs, fail
 test('documentation-only build exemption is explicit and substantial gates remain active for full validation', () => {
   for (const item of [
     'Install pinned test runner',
-    'Validate authenticated test JavaScript syntax',
-    'Discover authenticated cases without credentials or live requests',
+    'Validate authenticated test harness without credentials',
     'Install Chromium',
     'Build redesigned UI with staging-only configuration',
     'Run unit, security, and rendering regression tests',

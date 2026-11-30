@@ -171,3 +171,5 @@
 - CI Phase 5B.3: integrate trusted impact classification and explicit PostgreSQL and backup exemptions; retain browser coverage.
 
 - CI Phase 5B.4: add executable required-gate regression matrix and unsafe impact-diff scenarios.
+
+- CI Phase 5C.2: centralize credential-free live-test preflight and cover all six live harness sources; retain separate protected live preflight and credential boundaries. Add executable unit and workflow-contract regression coverage.

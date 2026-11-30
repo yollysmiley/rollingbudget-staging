@@ -46,3 +46,11 @@ test('live integration permits main push and manual dispatch but no PR branch cr
   assert.doesNotMatch(workflow, /refs\/heads\/fix\/phase2b-confirm-logout-dialog/);
   assert.doesNotMatch(workflow, /refs\/heads\/audit\/b4-rls-schema-contract/);
 });
+
+test('protected integration runs credential-free preflight while isolating credentials', () => {
+  assert.match(workflow, /environment: staging-live-tests/);
+  assert.match(workflow, /run: npm run test:live-preflight/);
+  assert.doesNotMatch(workflow, /pull_request:/);
+  assert.match(workflow, /node scripts\/live-staging-tests\.mjs/);
+  assert.match(workflow, /node tests\/live\/b3-account-references\.mjs/);
+});

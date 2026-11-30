@@ -77,17 +77,9 @@ jobs:
       - name: Install pinned test runner
         if: needs.classify.outputs.mode != 'lightweight'
         run: npm ci --no-audit --no-fund
-      - name: Validate authenticated test JavaScript syntax
+      - name: Validate authenticated test harness without credentials
         if: needs.classify.outputs.mode != 'lightweight'
-        run: |
-          node --check playwright.live.config.js
-          node --check tests/live/authenticated.spec.js
-          node --check tests/live/safe-reporter.cjs
-          node --check tests/live/safety.mjs
-          node --check scripts/live-staging-tests.mjs
-      - name: Discover authenticated cases without credentials or live requests
-        if: needs.classify.outputs.mode != 'lightweight'
-        run: npx playwright test --config=playwright.live.config.js --list
+        run: npm run test:live-preflight
       - name: Install Chromium
         if: needs.classify.outputs.mode != 'lightweight'
         run: npx playwright install --with-deps chromium
