@@ -23,7 +23,7 @@ test('one shared preflight checks all six live sources before test discovery', (
   assert.equal(calls.length, LIVE_TEST_SYNTAX_FILES.length + 1);
   assert.deepEqual(calls.at(-1), ['npx', ['playwright', 'test', '--config=playwright.live.config.js', '--list']]);
 });
-test('primary runs live safety tests once; protected workflow retains independent safety preflight', () => {
+test('primary runs live safety tests once; manual protected workflow retains independent safety preflight', () => {
   const build = source('.github/workflows/build-staging.yml');
   const live = source('.github/workflows/live-staging-tests.yml');
   const pkg = JSON.parse(source('package.json'));
@@ -49,4 +49,16 @@ test('preflight aborts immediately on failed syntax checks', () => {
   }), /synthetic syntax error/);
   assert.deepEqual(commands.at(-1), ['node', '--check', 'tests/live/authenticated.spec.js']);
   assert.equal(commands.length, 2);
+});
+
+test('automatic integration depends on successful same-run build and database gates', () => {
+  const build = source('.github/workflows/build-staging.yml');
+  const live = source('.github/workflows/live-staging-tests.yml');
+  assert.match(build, /  live-integration:\n    needs: \[build, postgres-contracts\]\n    if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n    uses: \.\/\.github\/workflows\/live-staging-tests\.yml/);
+  assert.match(live, /workflow_call:/);
+  assert.doesNotMatch(live, /^\s+push:/m);
+  assert.match(live, /github\.workflow_ref == format\('\{0\}\/\.github\/workflows\/build-staging\.yml@refs\/heads\/main', github\.repository\)/);
+  assert.match(live, /name: Validate authenticated tests without credentials\n        if: github\.event_name == 'workflow_dispatch'\n        run: \|\n          npm run test:live-preflight\n          node --test tests\/live\/safety\.test\.mjs/);
+  assert.doesNotMatch(build, /secrets: inherit/);
+  assert.match(live, /name: Remove sensitive temporary browser outputs\n        if: always\(\)/);
 });

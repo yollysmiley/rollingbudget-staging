@@ -1,7 +1,6 @@
 name: Live staging auth and database tests
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +10,7 @@ concurrency:
 jobs:
   integration:
     # Manual runs are supported on main; never expose staging secrets to PR branches.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.workflow_ref == format('{0}/.github/workflows/build-staging.yml@refs/heads/main', github.repository)))
     environment: staging-live-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -30,6 +29,7 @@ jobs:
       - name: Build the current staging application
         run: node scripts/build-staging.mjs
       - name: Validate authenticated tests without credentials
+        if: github.event_name == 'workflow_dispatch'
         run: |
           npm run test:live-preflight
           node --test tests/live/safety.test.mjs

@@ -203,3 +203,8 @@ jobs:
       - name: Deploy redesigned staging app to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  live-integration:
+    needs: [build, postgres-contracts]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/live-staging-tests.yml

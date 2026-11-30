@@ -37,8 +37,10 @@ test('live workflow builds from the checked-out staging revision only', () => {
 
 // Guard the live acceptance harness against reintroducing guest-first protected-page assumptions.
 
-test('live integration permits main push and manual dispatch but no PR branch credentials', () => {
-  assert.match(workflow, /push:\s*\n\s*branches: \[main\]/);
+test('live integration permits trusted main caller and manual dispatch but no PR branch credentials', () => {
+  assert.match(workflow, /workflow_call:/);
+  assert.doesNotMatch(workflow, /^\s+push:/m);
+  assert.match(workflow, /github\.workflow_ref == format/);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /environment: staging-live-tests/);
@@ -49,7 +51,7 @@ test('live integration permits main push and manual dispatch but no PR branch cr
 
 test('protected integration runs credential-free preflight while isolating credentials', () => {
   assert.match(workflow, /environment: staging-live-tests/);
-  assert.match(workflow, /name: Validate authenticated tests without credentials\n        run: \|\n          npm run test:live-preflight\n          node --test tests\/live\/safety\.test\.mjs/);
+  assert.match(workflow, /name: Validate authenticated tests without credentials\n        if: github\.event_name == 'workflow_dispatch'\n        run: \|\n          npm run test:live-preflight\n          node --test tests\/live\/safety\.test\.mjs/);
   assert.doesNotMatch(workflow, /pull_request:/);
   assert.match(workflow, /node scripts\/live-staging-tests\.mjs/);
   assert.match(workflow, /node tests\/live\/b3-account-references\.mjs/);
