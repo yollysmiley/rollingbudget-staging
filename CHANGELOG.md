@@ -191,3 +191,5 @@
 - CI Phase 5D.4A: add authenticated recurring-manager logout and cross-tab session isolation regression scenarios.
 
 - CI Phase 5D.4B: retire historical logout diagnostics; preserve protected integration and require runtime validation before production promotion.
+
+- CI Phase 5D.4C.1: update authenticated safe reporter allowlist and add synthetic output-safety regression tests.

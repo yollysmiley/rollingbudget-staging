@@ -113,3 +113,7 @@ Add current recurring-manager desktop/mobile and cross-tab authenticated logout 
 ## Phase 5D.4B — retire historical logout diagnostics
 
 Remove the obsolete manual workflow; its historical implementation remains in Git history. Protected live integration remains main-only, with existing credential scope and cleanup unchanged. Successful execution of the replacement desktop/mobile recurring-manager and cross-tab logout tests in the protected environment is required before production promotion; PR preflight is not runtime evidence. Do not enable raw sensitive captures or upload them. Leave the historical encryption secret unchanged pending a separate consumer audit. Local validation exception authorized.
+
+## Phase 5D.4C.1 — secure reporter
+
+Recognize all seven authenticated browser scenarios, preserve output suppression and bounded pattern redaction, and exercise the reporter with synthetic unit tests in the existing live unit-test glob. No protected workflow or credential changes. Local validation exception authorized.

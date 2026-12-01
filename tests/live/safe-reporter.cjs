@@ -1,7 +1,11 @@
 const TESTS = new Set([
   "authenticated cloud save survives a fresh browser context",
   "account switching loads only the selected account budget",
-  "UI logout clears the signed-in budget before another account is loaded"
+  "UI logout clears the signed-in budget before another account is loaded",
+  "authenticated mobile navigation and owner isolation survive reload",
+  "desktop recurring manager logout discards private form and budget state",
+  "mobile recurring manager logout discards private form and budget state",
+  "UI logout propagates to another tab without retaining account budget"
 ]);
 const STATUSES = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 
@@ -27,6 +31,6 @@ module.exports = class SafeReporter {
   onStdErr() {}
   onError() { console.error('Live test infrastructure error; sensitive details suppressed.'); }
   onEnd(result) {
-    console.log('Authenticated desktop suite: ' + (STATUSES.has(result.status) ? result.status : 'unknown'));
+    console.log('Authenticated browser suite: ' + (STATUSES.has(result.status) ? result.status : 'unknown'));
   }
 };
