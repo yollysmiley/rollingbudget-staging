@@ -85,7 +85,7 @@ Automatic main-push live integration is called by build-staging.yml only after b
 
 ## Phase 5C.4A — regression ownership
 
-ci-workflows.test.mjs owns workflow wiring, live integration triggers, dependencies and credential exclusion. ci-phase3c-workflow.test.mjs owns trusted classification and exemption conditions. live-preflight.test.mjs owns executable validator behavior; live/current-ui-contract.test.mjs owns application and live harness compatibility. Remove repeated assertions only when equivalent or stronger assertions remain. Executable required gates, classifiers, browser and database suites remain unchanged. Local validation exception authorized; CI verification required.
+ci-workflows.test.mjs owns workflow wiring, live integration triggers, dependencies and credential exclusion. ci-classification-workflow.test.mjs owns trusted classification and exemption conditions. live-preflight.test.mjs owns executable validator behavior; live/current-ui-contract.test.mjs owns application and live harness compatibility. Remove repeated assertions only when equivalent or stronger assertions remain. Executable required gates, classifiers, browser and database suites remain unchanged. Local validation exception authorized; CI verification required.
 
 ## Phase 5C.4B — Settings regression ownership
 
@@ -94,3 +94,7 @@ ci-workflows.test.mjs owns workflow wiring, live integration triggers, dependenc
 ## Phase 5C.4C — migration regression ownership
 
 The CI workflow contract owns database job isolation, PostgreSQL version and ordered replay invocation. The B1 migration suite retains script safety, schema assertions, tenant-safe foreign keys and the exact migration manifest (which also enforces its count). Executable database and browser coverage is unchanged. Local validation exception authorized; CI verification required.
+
+## Phase 5C.4D.1 — coverage audit corrections
+
+Restore database-scoped PostgreSQL version checks; assert the complete protected integration guard and credential-bearing step inventory. Executable gate tests own Bash behavior; workflow contracts retain structural dependencies. Rename the classification workflow suite to its permanent responsibility. Local validation exception authorized; CI verification required.

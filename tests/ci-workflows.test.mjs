@@ -7,6 +7,7 @@ const workflow = (name) => readFileSync(new URL('../.github/workflows/' + name, 
 test('PostgreSQL CI preserves B3, B1 and B4 assertions in isolated order', () => {
   const ci = workflow('build-staging.yml');
   const database = ci.split('\n  database:')[1].split('\n  postgres-contracts:')[0];
+  assert.match(database, /image: postgres:17/);
   assert.match(database, /POSTGRES_DB: migration_replay/);
   assert.doesNotMatch(database, /secrets\.|supabase\.co|apply_migration|deploy-pages/);
   const ordered = [
@@ -68,10 +69,6 @@ test('PostgreSQL required gate preserves full execution and explicit exemptions'
   assert.ok(ci.includes("    if: needs.classify.outputs.mode == 'full'"));
   assert.ok(ci.includes('    needs: [classify, database]'));
   assert.ok(ci.includes('    if: '+ '$' + '{{ always() }}'));
-  assert.ok(ci.includes('[[ ( "$MODE" == lightweight || "$MODE" == presentation || "$MODE" == backup ) && "$DATABASE" == skipped ]]'));
-  assert.ok(ci.includes('[[ "$MODE" == full && "$DATABASE" == success ]]'));
-  assert.ok(ci.includes('[[ "$CLASSIFICATION" == success ]]'));
-  assert.ok(ci.includes('exit 1'));
   assert.doesNotMatch(ci, /secrets\./);
 });
 
@@ -120,4 +117,27 @@ test('live integration permits trusted main caller and manual dispatch but no PR
 test('protected integration runs credential-free preflight while isolating credentials', () => {
   assert.match(liveWorkflow, /node scripts\/live-staging-tests\.mjs/);
   assert.match(liveWorkflow, /node tests\/live\/b3-account-references\.mjs/);
+});
+
+test('protected integration guard and credential scope cannot drift silently', () => {
+  const job = liveWorkflow.split('\n  integration:\n')[1];
+  assert.ok(job);
+  const header = job.split('\n    steps:\n')[0];
+  assert.deepEqual(header.split('\n').filter(line => /^    if:/.test(line)), ["    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.workflow_ref == format('{0}/.github/workflows/build-staging.yml@refs/heads/main', github.repository)))"]);
+  assert.match(header, /^    environment: staging-live-tests$/m);
+  assert.doesNotMatch(liveWorkflow.split('\njobs:\n')[0], /^env:/m);
+  const steps = job.split('\n      - ');
+  const credentialed = steps.filter(step => /secrets\./.test(step));
+  assert.deepEqual(credentialed.map(step => step.split('\n')[0]), [
+    'name: Test real authentication and current-table ownership policies',
+    'name: Test credentialed B3 account references and owner isolation',
+    'name: Run authenticated desktop acceptance',
+  ]);
+  for (const step of credentialed) {
+    assert.match(step, /\n        env:\n/);
+    assert.deepEqual([...step.matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]), [
+      'STAGING_PUBLISHABLE_KEY', 'STAGING_TEST_A_EMAIL', 'STAGING_TEST_A_PASSWORD',
+      'STAGING_TEST_B_EMAIL', 'STAGING_TEST_B_PASSWORD',
+    ]);
+  }
 });

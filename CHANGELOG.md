@@ -181,3 +181,5 @@
 - CI Phase 5C.4B: consolidate Settings source contracts; preserve separate desktop/mobile browser acceptance.
 
 - CI Phase 5C.4C: consolidate migration workflow assertions and retain exact migration manifest and database security coverage.
+
+- CI Phase 5C.4D.1: strengthen scoped regression contracts, remove duplicate literal gate assertions and rename classification workflow suite.
