@@ -129,3 +129,7 @@ Exercise the resolver with disposable SHA-1 Git repositories, actual two-parent 
 ## Phase 5E.2B — documentation dependencies
 
 The exact-path allowlist covers 20 existing Markdown files. Exclude `docs/BRAND_GUIDELINES.md` (desktop acceptance reads approved branding content) and `docs/STAGING_WRITE_FREEZE.md` (synthetic PostgreSQL verification extracts and executes SQL). Source reference scans found no other direct Markdown inputs. This is a static review, not proof of absence of all indirect dependencies. Reassess whenever a test or build starts consuming documentation. New paths, mixed changes and non-PR events remain full. Local execution was not performed under the approved exception; CI must validate the exact candidate.
+
+## Phase 5E.2C — backup-only validation
+
+Backup mode retains checkout, Node setup, targeted `node --test tests/staging-backup.test.mjs`, pinned Supabase CLI, shell syntax checks, mocked export and real synthetic CLI restore. It omits npm install, live preflight, Chromium, frontend build, general unit suite and desktop/mobile acceptance. Full and presentation modes retain the frontend suite; full mode includes backup tests once via the general glob. No protected workflow or credentials change. Local executable validation not performed under the approved exception; hosted backup-mode validation remains outstanding.

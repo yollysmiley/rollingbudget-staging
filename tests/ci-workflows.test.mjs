@@ -90,7 +90,7 @@ test('primary runs live safety tests once; manual protected workflow retains ind
   assert.equal(build.match(/run: npm run test:live-preflight/g)?.length, 1);
   assert.equal(live.match(/npm run test:live-preflight/g)?.length, 1);
   assert.doesNotMatch(script, /--test/);
-  assert.match(build, /name: Validate authenticated test harness without credentials\n        if: needs\.classify\.outputs\.mode != 'lightweight'/);
+  assert.match(build, /name: Validate authenticated test harness without credentials\n        if: needs\.classify\.outputs\.mode == 'full' \\|\\| needs\\.classify\\.outputs\\.mode == 'presentation'/);
   assert.match(live, /environment: staging-live-tests/);
   assert.doesNotMatch(live, /pull_request:/);
   assert.match(live, /if: github\.ref == 'refs\/heads\/main'/);

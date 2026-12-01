@@ -75,20 +75,23 @@ jobs:
           node-version: '24'
           cache: npm
       - name: Install pinned test runner
-        if: needs.classify.outputs.mode != 'lightweight'
+        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: npm ci --no-audit --no-fund
       - name: Validate authenticated test harness without credentials
-        if: needs.classify.outputs.mode != 'lightweight'
+        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: npm run test:live-preflight
       - name: Install Chromium
-        if: needs.classify.outputs.mode != 'lightweight'
+        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: npx playwright install --with-deps chromium
       - name: Build redesigned UI with staging-only configuration
-        if: needs.classify.outputs.mode != 'lightweight'
+        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: node scripts/build-staging.mjs
       - name: Run unit, security, and rendering regression tests
-        if: needs.classify.outputs.mode != 'lightweight'
+        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: node --test tests/*.test.mjs tests/live/*.test.mjs
+      - name: Run targeted backup security regression
+        if: needs.classify.outputs.mode == 'backup'
+        run: node --test tests/staging-backup.test.mjs
       - uses: supabase/setup-cli@v1
         if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'backup'
         with:
@@ -101,7 +104,7 @@ jobs:
           bash tests/verify-staging-backup.sh
           bash tests/verify-staging-cli-restore.sh
       - name: Run desktop and mobile acceptance tests
-        if: needs.classify.outputs.mode != 'lightweight'
+        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: npm run test:e2e
       - name: Retain browser reports and failure evidence
         if: failure()

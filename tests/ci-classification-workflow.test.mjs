@@ -28,11 +28,22 @@ test('documentation-only build exemption is explicit and substantial gates remai
     'Run desktop and mobile acceptance tests',
   ]) {
     const section = ci.slice(ci.indexOf(`      - name: ${item}`));
-    assert.ok(section.startsWith(`      - name: ${item}\n        if: needs.classify.outputs.mode != 'lightweight'\n`), item);
+    assert.ok(section.startsWith(`      - name: ${item}\n        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'\n`), item);
   }
   assert.match(ci, /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
 });
 
 test('only full and backup modes execute synthetic backup restore',()=>{
   for(const step of ['- uses: supabase/setup-cli@v1','- name: Synthetic backup and restore regression']) assert.ok(ci.includes(step+"\n        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'backup'"));
+});
+
+ test('backup-only mode retains checkout, Node, targeted security and synthetic restore without frontend setup', () => {
+  const build = ci.split('\n  build:\n')[1].split('\n  database:')[0];
+  const steps = build.split('\n      - ');
+  const step = name => { const result = steps.find(s => s.startsWith(name+'\n')); assert.ok(result, name); return result; };
+  for (const name of ['uses: actions/checkout@v5','uses: actions/setup-node@v5']) assert.ok(step(name).includes("if: needs.classify.outputs.mode != 'lightweight'"));
+  assert.ok(step('name: Run targeted backup security regression').includes("if: needs.classify.outputs.mode == 'backup'\n        run: node --test tests/staging-backup.test.mjs"));
+  assert.ok(step('name: Synthetic backup and restore regression').includes('bash -n scripts/export-staging-backup.sh tests/verify-staging-backup.sh tests/verify-staging-cli-restore.sh'));
+  for (const command of ['bash tests/verify-staging-backup.sh','bash tests/verify-staging-cli-restore.sh']) assert.ok(step('name: Synthetic backup and restore regression').includes(command));
+  assert.doesNotMatch(build, /secrets\\./);
 });
