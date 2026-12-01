@@ -86,3 +86,7 @@ Automatic main-push live integration is called by build-staging.yml only after b
 ## Phase 5C.4A — regression ownership
 
 ci-workflows.test.mjs owns workflow wiring, live integration triggers, dependencies and credential exclusion. ci-phase3c-workflow.test.mjs owns trusted classification and exemption conditions. live-preflight.test.mjs owns executable validator behavior; live/current-ui-contract.test.mjs owns application and live harness compatibility. Remove repeated assertions only when equivalent or stronger assertions remain. Executable required gates, classifiers, browser and database suites remain unchanged. Local validation exception authorized; CI verification required.
+
+## Phase 5C.4B — Settings regression ownership
+
+`tests/settings-ui-contract.test.mjs` replaces the overlapping desktop-settings-navigation and settings-phase3a source suites. Unique structural assertions remain, including distinct mobile and desktop controls, year placement, shared state, responsive CSS and recurring navigation. Browser tests remain unchanged. Local validation exception authorized; CI verification required.

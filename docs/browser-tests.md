@@ -21,3 +21,5 @@ Desktop and mobile browser tests verify the manager has no Back to budget contro
 ## Email confirmation page
 
 The confirmation page is built as a separate static route and tested on desktop and mobile Chromium. Browser tests stub the Supabase client to cover successful session detection and invalid or expired links without contacting the staging Auth API or creating real users. Live email delivery and a real inbox confirmation still require a staging smoke test.
+
+Settings structural regression ownership: `tests/settings-ui-contract.test.mjs` covers desktop and mobile DOM contracts, year controls, shared state and responsive CSS. Browser Settings and SPA acceptance remain independent behavioral checks.

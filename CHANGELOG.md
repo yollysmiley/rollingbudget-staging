@@ -177,3 +177,5 @@
 - CI Phase 5C.3: depend on same-run required checks for automatic main live integration; retain manual preflight and protected credentials.
 
 - CI Phase 5C.4A: consolidate repeated workflow contract assertions and document regression ownership; retain executable and application coverage.
+
+- CI Phase 5C.4B: consolidate Settings source contracts; preserve separate desktop/mobile browser acceptance.
