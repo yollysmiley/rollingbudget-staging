@@ -125,3 +125,7 @@ See [live staging test operations](live-staging-tests.md) for failure triage, ex
 ## Phase 5E.2A — real Git classification fixtures
 
 Exercise the resolver with disposable SHA-1 Git repositories, actual two-parent merge commits, all three exemptions, full-mode changes, unsafe file types and permissions, unexpected merge content, wrong parents, checkout and non-PR events. Retain existing simulated and gate tests. These fixtures do not prove hosted workflow exemption execution. Local smoke validation used reconstructed modules; exact repository suite remains a CI requirement under the authorized exception.
+
+## Phase 5E.2B — documentation dependencies
+
+The exact-path allowlist covers 20 existing Markdown files. Exclude `docs/BRAND_GUIDELINES.md` (desktop acceptance reads approved branding content) and `docs/STAGING_WRITE_FREEZE.md` (synthetic PostgreSQL verification extracts and executes SQL). Source reference scans found no other direct Markdown inputs. This is a static review, not proof of absence of all indirect dependencies. Reassess whenever a test or build starts consuming documentation. New paths, mixed changes and non-PR events remain full. Local execution was not performed under the approved exception; CI must validate the exact candidate.

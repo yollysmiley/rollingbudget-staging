@@ -1,4 +1,4 @@
-// Advisory only until immutable-diff integration and gate tests are approved.
+// Exact-path impact classification used by the trusted immutable-diff resolver.
 const presentation = new Set(['styles/brand.css', 'styles/settings.css', 'styles/homepage.css']);
 const backup = new Set(['scripts/export-staging-backup.sh']);
 export function classifyCiImpact(input = {}) {

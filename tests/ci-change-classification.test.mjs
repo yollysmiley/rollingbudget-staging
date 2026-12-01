@@ -59,3 +59,13 @@ test('malformed paths and ambiguous records fail closed', () => {
   }
   assert.equal(mode(pr([{ filename: 'README.md', status: 'modified', previous_filename: null }])), 'lightweight');
 });
+
+ test('reviewed documentation allowlist excludes executable and test-content dependencies', () => {
+  const expected = ["CHANGELOG.md","README.md","STAGING.md","docs/ARCHITECTURE.md","docs/B1_MIGRATION_REPLAY.md","docs/B3_ACCOUNT_REFERENCE_PROTECTION.md","docs/CI_RESPONSIBILITIES.md","docs/DYNAMIC_ACCOUNT_MANAGEMENT_PLAN.md","docs/FEATURE_SPECIFICATIONS.md","docs/FINANCIAL_WRITE_CONTRACT.md","docs/ISSUE_92_ALIGNMENT.md","docs/STAGING_BACKUP.md","docs/authenticated-desktop-review-fixes.md","docs/authenticated-desktop-tests.md","docs/browser-tests.md","docs/category-based-expense-cards-implementation-plan.md","docs/live-staging-tests.md","docs/release1-validation.md","docs/release2-status.md","docs/release2-summary-refresh.md"];
+  assert.deepEqual([...LIGHTWEIGHT_DOC_PATHS].sort(), expected.sort());
+  for (const path of expected) assert.equal(mode(pr([modified(path)])), 'lightweight', path);
+  for (const path of ["docs/BRAND_GUIDELINES.md","docs/STAGING_WRITE_FREEZE.md"]) {
+    assert.equal(mode(pr([modified(path)])), 'full', path);
+    assert.equal(mode(pr([modified('README.md'), modified(path)])), 'full', path);
+  }
+});

@@ -197,3 +197,5 @@
 - CI Phase 5D.4C.2: document secure authenticated failure triage, fixture recovery and diagnostic secret retirement prerequisites.
 
 - CI Phase 5E.2A: add real Git repository classification regression fixtures without changing trusted classifier behavior.
+
+- CI Phase 5E.2B: refine exact documentation exemptions, restore full validation for branding guidelines, retain write-freeze SQL validation and extend classifier and real Git regression coverage.

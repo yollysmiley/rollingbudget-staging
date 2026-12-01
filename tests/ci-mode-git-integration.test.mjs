@@ -14,7 +14,7 @@ function fixture(t, change, mergeChange) {
   const write = (path, value = 'changed\n') => { const file = join(cwd, path); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, value); };
   git(['init', '--object-format=sha1', '-b', 'base']);
   for (const [key, value] of [['user.name','Synthetic CI'], ['user.email','ci@example.invalid'], ['commit.gpgsign','false'], ['core.filemode','true'], ['core.hooksPath','/dev/null']]) git(['config', key, value]);
-  for (const path of paths) { write(path, 'original\n'); chmodSync(join(cwd,path), 0o644); }
+  for (const path of [...paths, 'docs/live-staging-tests.md', 'docs/STAGING_BACKUP.md', 'docs/BRAND_GUIDELINES.md', 'docs/STAGING_WRITE_FREEZE.md']) { write(path, 'original\n'); chmodSync(join(cwd,path), 0o644); }
   git(['add','.']); git(['commit','-m','base']);
   const base = git(['rev-parse','HEAD']).trim();
   git(['checkout','-b','candidate']);
@@ -29,6 +29,9 @@ function fixture(t, change, mergeChange) {
   return { git, base, head, merge, eventName:'pull_request' };
 }
 for (const [name, change, expected] of [
+  ['operational documentation', ({write})=>{write('docs/live-staging-tests.md');write('docs/STAGING_BACKUP.md');}, 'lightweight'],
+  ['branding contract', ({write})=>write('docs/BRAND_GUIDELINES.md'), 'full'],
+  ['write freeze SQL', ({write})=>write('docs/STAGING_WRITE_FREEZE.md'), 'full'],
   ['documentation', ({write})=>write('README.md'), 'lightweight'],
   ['presentation', ({write})=>paths.slice(1,4).forEach(p=>write(p)), 'presentation'],
   ['backup', ({write})=>write(paths[4]), 'backup'],
