@@ -189,3 +189,5 @@
 - CI Phase 5D.3: remove redundant generic frontend upload while preserving Pages packaging and browser failure evidence.
 
 - CI Phase 5D.4A: add authenticated recurring-manager logout and cross-tab session isolation regression scenarios.
+
+- CI Phase 5D.4B: retire historical logout diagnostics; preserve protected integration and require runtime validation before production promotion.

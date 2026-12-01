@@ -31,3 +31,5 @@ This workflow is staging-only. It does not change production configuration, user
 Live browser acceptance now establishes each dedicated synthetic account session in the browser's staging-only Supabase auth storage before visiting `/app/`. Logout checks the public homepage and verifies that reopening `/app/` remains blocked until another test account authenticates. No production accounts or data are used.
 
 Phase 5D.4A adds desktop/mobile recurring-manager logout with an unsaved private form and cross-tab logout propagation without refresh. Both use existing isolated A/B fixtures and owner-verified cleanup. Live execution requires the protected main environment; PR preflight only discovers these tests.
+
+The historical logout-diagnostics workflow is retired. Use the existing protected live integration on staging main for the current logout scenarios. Successful protected execution is required before production promotion. Do not enable sensitive captures or upload raw diagnostic output.

@@ -9,7 +9,6 @@ This document describes the workflows present in staging at the Phase 1 release 
 | `build-staging.yml` (`build`, `deploy`) | PR, staging `main` pushes, manual | Node 24 build, unit/security tests, desktop/mobile Playwright acceptance, and staging Pages deployment from `main` only. Superseded PR runs may be cancelled; main deployments are preserved. |
 | `staging-postgres-contracts.yml` (`postgres-contracts`) | PR, staging `main`, manual | Secret-free PostgreSQL 17 disposable database tests: populated upgrade, clean migration replay, owner isolation, recurring constraints and account deletion races. |
 | `live-staging-tests.yml` (`integration`) | Staging `main` push or manual dispatch | Protected credentialed staging authentication, RLS, persistence and browser acceptance. The job permits staging `main` only, including manual `workflow_dispatch` runs. Manual dispatch from other branches is skipped. The `staging-live-tests` environment remains required. Verify GitHub environment branch restrictions and reviewer requirements separately; workflow code does not prove those settings. Never grant credentialed execution to arbitrary PR branches. |
-| `logout-diagnostics.yml` (`diagnostics`) | Manual dispatch on staging `main` | Private logout troubleshooting, with encrypted short-retention traces. Diagnostic-only; not a general release gate. |
 
 The previously documented `authenticated-test-validation.yml` / `validate` check is not present in this baseline. Do not assume a check is required or passing based on historical documentation. **Verify branch protection's actual required check names and recent GitHub Actions runs before changing protection rules or approving a release.**
 
@@ -110,3 +109,7 @@ The owner confirmed the generic staging-frontend artifact is not required. Remov
 ## Phase 5D.4A — logout coverage restoration
 
 Add current recurring-manager desktop/mobile and cross-tab authenticated logout scenarios. Preserve existing live tests and disabled sensitive captures. Historical diagnostics remains unchanged pending protected runtime validation and retirement approval. Local validation exception authorized.
+
+## Phase 5D.4B — retire historical logout diagnostics
+
+Remove the obsolete manual workflow; its historical implementation remains in Git history. Protected live integration remains main-only, with existing credential scope and cleanup unchanged. Successful execution of the replacement desktop/mobile recurring-manager and cross-tab logout tests in the protected environment is required before production promotion; PR preflight is not runtime evidence. Do not enable raw sensitive captures or upload them. Leave the historical encryption secret unchanged pending a separate consumer audit. Local validation exception authorized.

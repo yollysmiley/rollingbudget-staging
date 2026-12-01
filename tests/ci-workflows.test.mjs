@@ -55,6 +55,7 @@ test('Retired duplicate workflows do not run independently', () => {
     'b3-populated-upgrade.yml',
     'b4-postgres-contract.yml',
     'authenticated-test-validation.yml',
+    'logout-diagnostics.yml',
   ]) {
     assert.equal(existsSync(new URL('../.github/workflows/' + name, import.meta.url)), false, name);
   }
@@ -159,4 +160,13 @@ test('primary CI retains only deployment packaging and browser failure artifacts
   assert.match(uploads[0], /name: browser-test-results-\$\{\{ github.run_id \}\}-\$\{\{ github.run_attempt \}\}/);
   assert.match(uploads[0], /path: \|\n            playwright-report\/\n            test-results\/\n          retention-days: 7\n          if-no-files-found: ignore/);
   assert.match(uploads[1], /^name: Package Pages artifact\n        if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\n        uses: actions\/upload-pages-artifact@v3\n        with:\n          path: dist\n?$/);
+});
+
+test('protected live acceptance does not upload or enable sensitive diagnostic captures', () => {
+  assert.doesNotMatch(liveWorkflow, /upload-(?:pages-)?artifact|--trace[= ]on|TRACE_DIAGNOSTICS_PASSPHRASE/);
+  const config = source('playwright.live.config.js');
+  for (const setting of ['trace', 'screenshot', 'video']) {
+    assert.ok(config.includes(setting + ": 'off'"), setting);
+  }
+  assert.match(liveWorkflow, /name: Remove sensitive temporary browser outputs\n        if: always\(\)/);
 });
