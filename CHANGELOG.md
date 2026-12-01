@@ -187,3 +187,5 @@
 - CI Phase 5D.2: retire the legacy staging browser-test branch push trigger while retaining main, PR and manual validation.
 
 - CI Phase 5D.3: remove redundant generic frontend upload while preserving Pages packaging and browser failure evidence.
+
+- CI Phase 5D.4A: add authenticated recurring-manager logout and cross-tab session isolation regression scenarios.

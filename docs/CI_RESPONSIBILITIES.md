@@ -106,3 +106,7 @@ Remove the obsolete ci/staging-browser-tests push trigger. Historical runs on Oc
 ## Phase 5D.3 — remove generic frontend artifact
 
 The owner confirmed the generic staging-frontend artifact is not required. Remove its upload only; retain dist generation, all selected validation, main-only Pages packaging and seven-day browser failure evidence. Encrypted backup and diagnostic workflows remain unchanged. Local validation exception authorized; CI verification required.
+
+## Phase 5D.4A — logout coverage restoration
+
+Add current recurring-manager desktop/mobile and cross-tab authenticated logout scenarios. Preserve existing live tests and disabled sensitive captures. Historical diagnostics remains unchanged pending protected runtime validation and retirement approval. Local validation exception authorized.

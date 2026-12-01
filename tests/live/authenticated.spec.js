@@ -328,3 +328,80 @@ test('authenticated mobile navigation and owner isolation survive reload', async
     await mobile.close();
   }
 });
+
+async function openRecurringManagerForLogout(page, view) {
+  if (view === 'mobile') {
+    await page.locator('#mobileMenuButton').click();
+    await expect(page.locator('[data-mobile-action="recurring"]')).toBeInViewport();
+    await page.locator('[data-mobile-action="recurring"]').click();
+  } else {
+    await page.locator('#desktopRecurringButton').click();
+  }
+  await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
+  await expect(page.locator('body')).toHaveClass(/recurring-manager-open/);
+}
+
+for (const view of ['desktop', 'mobile']) {
+  test(view + ' recurring manager logout discards private form and budget state', async ({ browser }) => {
+    const [a, b] = accounts;
+    await seed(a, 'RULE-LOGOUT-A');
+    await seed(b, 'RULE-LOGOUT-B');
+    const context = await browser.newContext({
+      ...(view === 'mobile' ? devices['iPhone 13'] : devices['Desktop Chrome']),
+      trace: 'off', screenshot: 'off', video: 'off'
+    });
+    try {
+      const page = await open(context, a);
+      await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('RULE-LOGOUT-A');
+      await openRecurringManagerForLogout(page, view);
+      const name = page.locator('[data-recurring-form="' + view + '"] [data-rec-field="name"]');
+      await name.fill('PRIVATE-RULE-A');
+      await expect(name).toHaveValue('PRIVATE-RULE-A');
+      await page.locator(view === 'mobile' ? '#mobileAuthBtn' : '#authBtn').click();
+      await expect(page.locator('#rbDialogBackdrop')).toBeVisible();
+      await page.locator('#rbDialogAccept').click();
+      await expect(page.locator('#publicHeadline')).toBeVisible();
+      uiLoggedOutOwners.add(a.user.id);
+      await expect.poll(() => page.evaluate(key => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
+      await expect(page.locator('[data-recurring-form]')).toHaveCount(0);
+      await page.goto('/app/?page=recurring-rules');
+      await expect(page.locator('#publicHeadline')).toBeVisible();
+      await establishSession(page, b);
+      await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('RULE-LOGOUT-B');
+      await openRecurringManagerForLogout(page, view);
+      await expect(name).toHaveValue('');
+      await expect.poll(() => page.evaluate(() => JSON.stringify(db).includes('RULE-LOGOUT-A'))).toBe(false);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('UI logout propagates to another tab without retaining account budget', async ({ context }) => {
+  const [a, b] = accounts;
+  await seed(a, 'TAB-LOGOUT-A');
+  await seed(b, 'TAB-LOGOUT-B');
+  const first = await open(context, a, 'TAB-LOGOUT-A');
+  const second = await context.newPage();
+  await second.goto('/app/');
+  await expect(second.locator('html')).toHaveClass(/budget-authenticated/);
+  await expect.poll(() => second.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('TAB-LOGOUT-A');
+  await second.evaluate(() => selectMonth(0));
+  await expect(second.locator('#incomeBody input:not([type])').first()).toHaveValue('TAB-LOGOUT-A');
+  await first.locator('#authBtn').click();
+  await expect(first.locator('#rbDialogBackdrop')).toBeVisible();
+  await first.locator('#rbDialogAccept').click();
+  await expect(first.locator('#publicHeadline')).toBeVisible();
+  uiLoggedOutOwners.add(a.user.id);
+  // Do not reload the second tab: propagation must occur automatically.
+  await expect(second.locator('#publicHeadline')).toBeVisible();
+  await expect(second.locator('#incomeBody')).toHaveCount(0);
+  await expect.poll(() => second.evaluate(key => localStorage.getItem(key), AUTH_STORAGE_KEY)).toBeNull();
+  await second.goto('/app/');
+  await expect(second.locator('#publicHeadline')).toBeVisible();
+  await establishSession(second, b);
+  await expect.poll(() => second.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('TAB-LOGOUT-B');
+  await second.evaluate(() => selectMonth(0));
+  await expect(second.locator('#incomeBody input:not([type])').first()).toHaveValue('TAB-LOGOUT-B');
+  await expect.poll(() => second.evaluate(() => JSON.stringify(db).includes('TAB-LOGOUT-A'))).toBe(false);
+});
