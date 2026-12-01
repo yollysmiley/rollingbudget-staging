@@ -31,9 +31,7 @@ test('documentation-only build exemption is explicit and substantial gates remai
     const section = ci.slice(ci.indexOf(`      - name: ${item}`));
     assert.ok(section.startsWith(`      - name: ${item}\n        if: needs.classify.outputs.mode != 'lightweight'\n`), item);
   }
-  assert.match(ci, /Record approved documentation-only exemption/);
   assert.match(ci, /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
-  assert.doesNotMatch(ci, /secrets\.STAGING_DB_URL/);
 });
 
 test('only full and backup modes execute synthetic backup restore',()=>{

@@ -175,3 +175,5 @@
 - CI Phase 5C.2: centralize credential-free live-test preflight and cover all six live harness sources; retain separate protected live preflight and credential boundaries. Add executable unit and workflow-contract regression coverage.
 
 - CI Phase 5C.3: depend on same-run required checks for automatic main live integration; retain manual preflight and protected credentials.
+
+- CI Phase 5C.4A: consolidate repeated workflow contract assertions and document regression ownership; retain executable and application coverage.

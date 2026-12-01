@@ -82,3 +82,7 @@ Both the primary build and protected live integration use `npm run test:live-pre
 ## Phase 5C.3 — same-run live integration dependency
 
 Automatic main-push live integration is called by build-staging.yml only after build and postgres-contracts succeed in the same run. The local reusable workflow uses the caller revision, requires main and the expected caller for automatic execution, and retains its protected environment and serialized concurrency. Manual main dispatch independently executes syntax, discovery and safety preflight. No PR credentials or inherited secrets are passed. Separate runner installation and staging build remain intentional. Actual protected execution must be verified on main; PR CI cannot exercise it.
+
+## Phase 5C.4A — regression ownership
+
+ci-workflows.test.mjs owns workflow wiring, live integration triggers, dependencies and credential exclusion. ci-phase3c-workflow.test.mjs owns trusted classification and exemption conditions. live-preflight.test.mjs owns executable validator behavior; live/current-ui-contract.test.mjs owns application and live harness compatibility. Remove repeated assertions only when equivalent or stronger assertions remain. Executable required gates, classifiers, browser and database suites remain unchanged. Local validation exception authorized; CI verification required.

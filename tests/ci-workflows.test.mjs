@@ -23,7 +23,6 @@ test('PostgreSQL CI preserves B3, B1 and B4 assertions in isolated order', () =>
   }
   assert.equal(ci.match(/bash scripts\/verify-clean-migration-replay\.sh/g)?.length, 1);
   assert.equal(ci.match(/image: postgres:17/g)?.length, 1);
-  assert.match(ci, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   assert.match(ci, /branches: \[main, ci\/staging-browser-tests\]/);
 });
 
@@ -55,7 +54,6 @@ test('staging backup regression runs without live credentials in primary CI', ()
   const ci = workflow('build-staging.yml');
   assert.match(ci, /bash tests\/verify-staging-backup\.sh/);
   assert.match(ci, /bash tests\/verify-staging-cli-restore\.sh/);
-  assert.doesNotMatch(ci, /secrets\.STAGING_DB_URL/);
 });
 
 test('PostgreSQL required gate preserves full execution and explicit exemptions', () => {
@@ -72,4 +70,51 @@ test('PostgreSQL required gate preserves full execution and explicit exemptions'
   assert.ok(ci.includes('[[ "$CLASSIFICATION" == success ]]'));
   assert.ok(ci.includes('exit 1'));
   assert.doesNotMatch(ci, /secrets\./);
+});
+
+const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const liveWorkflow = workflow('live-staging-tests.yml');
+test('primary runs live safety tests once; manual protected workflow retains independent safety preflight', () => {
+  const build = source('.github/workflows/build-staging.yml');
+  const live = source('.github/workflows/live-staging-tests.yml');
+  const pkg = JSON.parse(source('package.json'));
+  const script = source('scripts/validate-live-tests.mjs');
+  assert.equal(pkg.scripts['test:live-preflight'], 'node scripts/validate-live-tests.mjs');
+  assert.equal(build.match(/run: npm run test:live-preflight/g)?.length, 1);
+  assert.equal(live.match(/npm run test:live-preflight/g)?.length, 1);
+  assert.doesNotMatch(script, /--test/);
+  assert.match(build, /name: Validate authenticated test harness without credentials\n        if: needs\.classify\.outputs\.mode != 'lightweight'/);
+  assert.match(live, /environment: staging-live-tests/);
+  assert.doesNotMatch(live, /pull_request:/);
+  assert.match(live, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(live, /STAGING_TEST_A_PASSWORD: \$\{\{ secrets\.STAGING_TEST_A_PASSWORD \}\}/);
+});
+test('automatic integration depends on successful same-run build and database gates', () => {
+  const build = source('.github/workflows/build-staging.yml');
+  const live = source('.github/workflows/live-staging-tests.yml');
+  assert.match(build, /  live-integration:\n    needs: \[build, postgres-contracts\]\n    if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n    uses: \.\/\.github\/workflows\/live-staging-tests\.yml/);
+  assert.match(live, /workflow_call:/);
+  assert.doesNotMatch(live, /^\s+push:/m);
+  assert.match(live, /github\.workflow_ref == format\('\{0\}\/\.github\/workflows\/build-staging\.yml@refs\/heads\/main', github\.repository\)/);
+  assert.match(live, /name: Validate authenticated tests without credentials\n        if: github\.event_name == 'workflow_dispatch'\n        run: \|\n          npm run test:live-preflight\n          node --test tests\/live\/safety\.test\.mjs/);
+  assert.doesNotMatch(build, /secrets: inherit/);
+  assert.match(live, /name: Remove sensitive temporary browser outputs\n        if: always\(\)/);
+});
+test('live workflow builds from the checked-out staging revision only', () => {
+  assert.match(liveWorkflow, /node scripts\/build-staging\.mjs/);
+  assert.doesNotMatch(liveWorkflow, /yollysmiley\/rollingbudget/);
+  assert.doesNotMatch(liveWorkflow, /upstream\//);
+});
+
+// Guard the live acceptance harness against reintroducing guest-first protected-page assumptions.
+
+test('live integration permits trusted main caller and manual dispatch but no PR branch credentials', () => {
+  assert.match(liveWorkflow, /workflow_dispatch:/);
+  assert.doesNotMatch(liveWorkflow, /refs\/heads\/fix\/phase2b-confirm-logout-dialog/);
+  assert.doesNotMatch(liveWorkflow, /refs\/heads\/audit\/b4-rls-schema-contract/);
+});
+
+test('protected integration runs credential-free preflight while isolating credentials', () => {
+  assert.match(liveWorkflow, /node scripts\/live-staging-tests\.mjs/);
+  assert.match(liveWorkflow, /node tests\/live\/b3-account-references\.mjs/);
 });
