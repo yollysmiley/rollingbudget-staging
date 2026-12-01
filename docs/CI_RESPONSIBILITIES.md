@@ -117,3 +117,7 @@ Remove the obsolete manual workflow; its historical implementation remains in Gi
 ## Phase 5D.4C.1 — secure reporter
 
 Recognize all seven authenticated browser scenarios, preserve output suppression and bounded pattern redaction, and exercise the reporter with synthetic unit tests in the existing live unit-test glob. No protected workflow or credential changes. Local validation exception authorized.
+
+## Phase 5D.4C.2 — secure troubleshooting
+
+See [live staging test operations](live-staging-tests.md) for failure triage, exact-owner fixture recovery, retired diagnostic secret prerequisites and protected runtime release evidence. This documentation-only increment does not alter workflows, tests, secrets or application behavior. Local validation exception authorized.
