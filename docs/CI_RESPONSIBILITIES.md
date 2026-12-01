@@ -121,3 +121,7 @@ Recognize all seven authenticated browser scenarios, preserve output suppression
 ## Phase 5D.4C.2 — secure troubleshooting
 
 See [live staging test operations](live-staging-tests.md) for failure triage, exact-owner fixture recovery, retired diagnostic secret prerequisites and protected runtime release evidence. This documentation-only increment does not alter workflows, tests, secrets or application behavior. Local validation exception authorized.
+
+## Phase 5E.2A — real Git classification fixtures
+
+Exercise the resolver with disposable SHA-1 Git repositories, actual two-parent merge commits, all three exemptions, full-mode changes, unsafe file types and permissions, unexpected merge content, wrong parents, checkout and non-PR events. Retain existing simulated and gate tests. These fixtures do not prove hosted workflow exemption execution. Local smoke validation used reconstructed modules; exact repository suite remains a CI requirement under the authorized exception.

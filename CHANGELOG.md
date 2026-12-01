@@ -195,3 +195,5 @@
 - CI Phase 5D.4C.1: update authenticated safe reporter allowlist and add synthetic output-safety regression tests.
 
 - CI Phase 5D.4C.2: document secure authenticated failure triage, fixture recovery and diagnostic secret retirement prerequisites.
+
+- CI Phase 5E.2A: add real Git repository classification regression fixtures without changing trusted classifier behavior.
