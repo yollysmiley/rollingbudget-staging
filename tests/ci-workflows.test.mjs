@@ -147,3 +147,16 @@ test('protected integration guard and credential scope cannot drift silently', (
     ]);
   }
 });
+
+test('primary CI retains only deployment packaging and browser failure artifacts', () => {
+  const ci = workflow('build-staging.yml');
+  const build = ci.split('\n  build:\n')[1].split('\n  database:')[0];
+  const steps = build.split('\n      - ');
+  const uploads = steps.filter(step => /uses: actions\/upload-(?:pages-)?artifact@/.test(step));
+  assert.equal(uploads.length, 2);
+  assert.doesNotMatch(ci, /staging-frontend|Upload static staging build/);
+  assert.match(uploads[0], /^name: Retain browser reports and failure evidence\n        if: failure\(\)\n        uses: actions\/upload-artifact@v4\n/);
+  assert.match(uploads[0], /name: browser-test-results-\$\{\{ github.run_id \}\}-\$\{\{ github.run_attempt \}\}/);
+  assert.match(uploads[0], /path: \|\n            playwright-report\/\n            test-results\/\n          retention-days: 7\n          if-no-files-found: ignore/);
+  assert.match(uploads[1], /^name: Package Pages artifact\n        if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\n        uses: actions\/upload-pages-artifact@v3\n        with:\n          path: dist\n?$/);
+});

@@ -185,3 +185,5 @@
 - CI Phase 5C.4D.1: strengthen scoped regression contracts, remove duplicate literal gate assertions and rename classification workflow suite.
 
 - CI Phase 5D.2: retire the legacy staging browser-test branch push trigger while retaining main, PR and manual validation.
+
+- CI Phase 5D.3: remove redundant generic frontend upload while preserving Pages packaging and browser failure evidence.

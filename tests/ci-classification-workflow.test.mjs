@@ -26,7 +26,6 @@ test('documentation-only build exemption is explicit and substantial gates remai
     'Build redesigned UI with staging-only configuration',
     'Run unit, security, and rendering regression tests',
     'Run desktop and mobile acceptance tests',
-    'Upload static staging build',
   ]) {
     const section = ci.slice(ci.indexOf(`      - name: ${item}`));
     assert.ok(section.startsWith(`      - name: ${item}\n        if: needs.classify.outputs.mode != 'lightweight'\n`), item);

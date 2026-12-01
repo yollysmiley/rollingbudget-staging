@@ -102,3 +102,7 @@ Restore database-scoped PostgreSQL version checks; assert the complete protected
 ## Phase 5D.2 — retire legacy branch trigger
 
 Remove the obsolete ci/staging-browser-tests push trigger. Historical runs on October 30 included duplicate push and PR validation; branch search returned no current match. Main pushes, all pull requests and manual dispatch remain enabled. Required check names, validation jobs, deployment and protected integration conditions are unchanged. The trigger contract now asserts the complete trigger block. Local validation exception authorized; CI verification required.
+
+## Phase 5D.3 — remove generic frontend artifact
+
+The owner confirmed the generic staging-frontend artifact is not required. Remove its upload only; retain dist generation, all selected validation, main-only Pages packaging and seven-day browser failure evidence. Encrypted backup and diagnostic workflows remain unchanged. Local validation exception authorized; CI verification required.
