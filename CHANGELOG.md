@@ -183,3 +183,5 @@
 - CI Phase 5C.4C: consolidate migration workflow assertions and retain exact migration manifest and database security coverage.
 
 - CI Phase 5C.4D.1: strengthen scoped regression contracts, remove duplicate literal gate assertions and rename classification workflow suite.
+
+- CI Phase 5D.2: retire the legacy staging browser-test branch push trigger while retaining main, PR and manual validation.

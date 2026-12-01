@@ -1,7 +1,7 @@
 name: Build, test and deploy isolated staging frontend
 on:
   push:
-    branches: [main, ci/staging-browser-tests]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:

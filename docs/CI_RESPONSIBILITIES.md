@@ -6,7 +6,7 @@ This document describes the workflows present in staging at the Phase 1 release 
 
 | Workflow | Trigger | Responsibility |
 | --- | --- | --- |
-| `build-staging.yml` (`build`, `deploy`) | PR, staging `main`, manual; also `ci/staging-browser-tests` pushes | Node 24 build, unit/security tests, desktop/mobile Playwright acceptance, and staging Pages deployment from `main` only. Superseded PR runs may be cancelled; main deployments are preserved. |
+| `build-staging.yml` (`build`, `deploy`) | PR, staging `main` pushes, manual | Node 24 build, unit/security tests, desktop/mobile Playwright acceptance, and staging Pages deployment from `main` only. Superseded PR runs may be cancelled; main deployments are preserved. |
 | `staging-postgres-contracts.yml` (`postgres-contracts`) | PR, staging `main`, manual | Secret-free PostgreSQL 17 disposable database tests: populated upgrade, clean migration replay, owner isolation, recurring constraints and account deletion races. |
 | `live-staging-tests.yml` (`integration`) | Staging `main` push or manual dispatch | Protected credentialed staging authentication, RLS, persistence and browser acceptance. The job permits staging `main` only, including manual `workflow_dispatch` runs. Manual dispatch from other branches is skipped. The `staging-live-tests` environment remains required. Verify GitHub environment branch restrictions and reviewer requirements separately; workflow code does not prove those settings. Never grant credentialed execution to arbitrary PR branches. |
 | `logout-diagnostics.yml` (`diagnostics`) | Manual dispatch on staging `main` | Private logout troubleshooting, with encrypted short-retention traces. Diagnostic-only; not a general release gate. |
@@ -98,3 +98,7 @@ The CI workflow contract owns database job isolation, PostgreSQL version and ord
 ## Phase 5C.4D.1 — coverage audit corrections
 
 Restore database-scoped PostgreSQL version checks; assert the complete protected integration guard and credential-bearing step inventory. Executable gate tests own Bash behavior; workflow contracts retain structural dependencies. Rename the classification workflow suite to its permanent responsibility. Local validation exception authorized; CI verification required.
+
+## Phase 5D.2 — retire legacy branch trigger
+
+Remove the obsolete ci/staging-browser-tests push trigger. Historical runs on October 30 included duplicate push and PR validation; branch search returned no current match. Main pushes, all pull requests and manual dispatch remain enabled. Required check names, validation jobs, deployment and protected integration conditions are unchanged. The trigger contract now asserts the complete trigger block. Local validation exception authorized; CI verification required.

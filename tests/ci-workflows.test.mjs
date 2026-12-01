@@ -27,7 +27,13 @@ test('PostgreSQL CI preserves B3, B1 and B4 assertions in isolated order', () =>
   }
   assert.equal(ci.match(/bash scripts\/verify-clean-migration-replay\.sh/g)?.length, 1);
   assert.equal(ci.match(/image: postgres:17/g)?.length, 1);
-  assert.match(ci, /branches: \[main, ci\/staging-browser-tests\]/);
+
+});
+
+test('Primary CI triggers only on main pushes, pull requests and manual dispatch', () => {
+  const ci = workflow('build-staging.yml');
+  const triggers = ci.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.equal(triggers, '  push:\n    branches: [main]\n  pull_request:\n  workflow_dispatch:');
 });
 
 test('Primary CI preserves desktop and mobile checks and authenticated test discovery', () => {
