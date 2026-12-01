@@ -90,3 +90,7 @@ ci-workflows.test.mjs owns workflow wiring, live integration triggers, dependenc
 ## Phase 5C.4B — Settings regression ownership
 
 `tests/settings-ui-contract.test.mjs` replaces the overlapping desktop-settings-navigation and settings-phase3a source suites. Unique structural assertions remain, including distinct mobile and desktop controls, year placement, shared state, responsive CSS and recurring navigation. Browser tests remain unchanged. Local validation exception authorized; CI verification required.
+
+## Phase 5C.4C — migration regression ownership
+
+The CI workflow contract owns database job isolation, PostgreSQL version and ordered replay invocation. The B1 migration suite retains script safety, schema assertions, tenant-safe foreign keys and the exact migration manifest (which also enforces its count). Executable database and browser coverage is unchanged. Local validation exception authorized; CI verification required.

@@ -179,3 +179,5 @@
 - CI Phase 5C.4A: consolidate repeated workflow contract assertions and document regression ownership; retain executable and application coverage.
 
 - CI Phase 5C.4B: consolidate Settings source contracts; preserve separate desktop/mobile browser acceptance.
+
+- CI Phase 5C.4C: consolidate migration workflow assertions and retain exact migration manifest and database security coverage.

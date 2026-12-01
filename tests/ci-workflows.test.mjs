@@ -6,6 +6,9 @@ const workflow = (name) => readFileSync(new URL('../.github/workflows/' + name, 
 
 test('PostgreSQL CI preserves B3, B1 and B4 assertions in isolated order', () => {
   const ci = workflow('build-staging.yml');
+  const database = ci.split('\n  database:')[1].split('\n  postgres-contracts:')[0];
+  assert.match(database, /POSTGRES_DB: migration_replay/);
+  assert.doesNotMatch(database, /secrets\.|supabase\.co|apply_migration|deploy-pages/);
   const ordered = [
     'bash scripts/verify-b3-upgrade.sh',
     'DROP DATABASE migration_replay WITH (FORCE)',
@@ -17,7 +20,7 @@ test('PostgreSQL CI preserves B3, B1 and B4 assertions in isolated order', () =>
   ];
   let previous = -1;
   for (const step of ordered) {
-    const position = ci.indexOf(step);
+    const position = database.indexOf(step);
     assert.ok(position > previous, `Missing or incorrectly ordered CI step: ${step}`);
     previous = position;
   }
