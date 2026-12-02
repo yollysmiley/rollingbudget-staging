@@ -145,3 +145,7 @@ Synthetic restore waits for authenticated TCP SQL readiness, with at most 60 att
 ## Increment B — CI responsibility cleanup
 
 Browser failure artifacts are collected only when the browser acceptance step fails, not when earlier setup or backup validation fails. The disposable PostgreSQL service health check uses authenticated TCP SQL against migration_replay; existing retry limits and synthetic isolation remain unchanged.
+
+## Shared backup restoration integration
+
+The synthetic CLI restore regression uses scripts/lib/backup-core.sh with disposable loopback PostgreSQL fixtures. It verifies the complete archive, both checksums, restored records, migration history and owner isolation. Protected entry-point tests remain separate; no workflow or credential boundary changes. Local validation exception authorized if needed.

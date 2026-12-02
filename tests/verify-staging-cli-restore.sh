@@ -41,19 +41,19 @@ SQL
 port=$(docker port "$source_container" 5432/tcp | cut -d: -f2)
 [[ "$port" =~ ^[0-9]+$ ]]
 url="postgresql://postgres:fixture-only@127.0.0.1:$port/postgres?sslmode=disable"
-supabase db dump --db-url "$url" -f "$work/roles.sql" --role-only
-supabase db dump --db-url "$url" -f "$work/schema.sql"
-supabase db dump --db-url "$url" -f "$work/data.sql" --use-copy --data-only -x storage.buckets_vectors -x storage.vector_indexes
-supabase db dump --db-url "$url" -f "$work/history_schema.sql" --schema supabase_migrations
-supabase db dump --db-url "$url" -f "$work/history_data.sql" --use-copy --data-only --schema supabase_migrations
-files=(roles.sql schema.sql data.sql history_schema.sql history_data.sql)
-(cd "$work" && sha256sum "${files[@]}" > SHA256SUMS)
+# Exercise the same archive generator as the protected export, using only the local fixture.
+source "$(dirname "${BASH_SOURCE[0]}")/../scripts/lib/backup-core.sh"
+mkdir "$work/encrypted"
 age-keygen -o "$work/key" 2>/dev/null
-tar -C "$work" -cf - "${files[@]}" SHA256SUMS | gzip -n | age -r "$(age-keygen -y "$work/key")" -o "$work/backup.tar.gz.age"
-(cd "$work" && sha256sum backup.tar.gz.age > backup.tar.gz.age.sha256 && sha256sum -c backup.tar.gz.age.sha256)
+backup_generate "$url" "$(age-keygen -y "$work/key")" "$work"
+(cd "$work/encrypted" && sha256sum -c backup.tar.gz.age.sha256)
+files=(roles.sql schema.sql data.sql history_schema.sql history_data.sql)
 mkdir "$work/restored"
-age -d -i "$work/key" "$work/backup.tar.gz.age" | gzip -dc | tar -xf - -C "$work/restored"
+age -d -i "$work/key" "$work/encrypted/backup.tar.gz.age" | gzip -dc | tar -xf - -C "$work/restored"
 (cd "$work/restored" && sha256sum -c SHA256SUMS)
+test -s "$work/restored/coverage.txt"
+[[ $(ls -1 "$work/restored" | wc -l) == 7 ]]
+grep -q 'coverage.txt' "$work/restored/SHA256SUMS"
 for f in "${files[@]}"; do
   docker cp "$work/restored/$f" "$target_container:/tmp/$f"
 done

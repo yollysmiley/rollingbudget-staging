@@ -58,3 +58,16 @@ test("connection diagnostics reject invalid configuration without leaking creden
     assert.doesNotMatch(result.stderr, /fixture-secret|postgresql:\/\/|Traceback/);
   }
 });
+
+test("synthetic restoration exercises the shared archive generator on loopback fixtures", () => {
+  const restore = readFileSync("tests/verify-staging-cli-restore.sh", "utf8");
+  assert.match(restore, /unset STAGING_DB_URL PRODUCTION_DB_URL/);
+  assert.match(restore, /url="postgresql:\/\/postgres:fixture-only@127\.0\.0\.1:\$port\/postgres\?sslmode=disable"/);
+  assert.match(restore, /source "[^\n]+\/scripts\/lib\/backup-core\.sh"/);
+  assert.match(restore, /backup_generate "\$url" "\$\(age-keygen -y "\$work\/key"\)" "\$work"/);
+  assert.doesNotMatch(restore, /supabase db dump --db-url|export-staging-backup\.sh/);
+  assert.match(restore, /sha256sum -c backup\.tar\.gz\.age\.sha256/);
+  assert.match(restore, /sha256sum -c SHA256SUMS/);
+  assert.match(restore, /test -s "\$work\/restored\/coverage\.txt"/);
+  assert.match(restore, /grep -q 'coverage\.txt' "\$work\/restored\/SHA256SUMS"/);
+});

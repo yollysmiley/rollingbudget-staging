@@ -209,3 +209,5 @@
 - Restrict browser failure artifacts to failed browser acceptance and require TCP SQL readiness for the disposable migration database.
 
 - Extract shared backup generation library while preserving protected export guards and archive format; add executable failure-path coverage.
+
+- Exercise shared backup generation in the synthetic CLI restoration regression; preserve restoration and owner isolation assertions and verify the coverage manifest.
