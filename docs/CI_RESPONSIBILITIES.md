@@ -133,3 +133,7 @@ The exact-path allowlist covers 20 existing Markdown files. Exclude `docs/BRAND_
 ## Phase 5E.2C — backup-only validation
 
 Backup mode retains checkout, Node setup, targeted `node --test tests/staging-backup.test.mjs`, pinned Supabase CLI, shell syntax checks, mocked export and real synthetic CLI restore. It omits npm install, live preflight, Chromium, frontend build, general unit suite and desktop/mobile acceptance. Full and presentation modes retain the frontend suite; full mode includes backup tests once via the general glob. No protected workflow or credentials change. Local executable validation not performed under the approved exception; hosted backup-mode validation remains outstanding.
+
+## Phase 5E.3 — deployment integrity
+
+The Pages deployment job requires successful same-run `build` and `postgres-contracts` jobs and retains its main-only, non-PR eligibility. A failed, cancelled or skipped prerequisite blocks deployment. Packaging remains in the build job; protected integration remains independently gated by both checks. Required check names, permissions and environment are unchanged. Local executable validation was not performed under the approved exception; hosted main deployment behavior remains to be verified after authorized rollout.

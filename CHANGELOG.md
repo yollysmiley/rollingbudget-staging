@@ -201,3 +201,5 @@
 - CI Phase 5E.2B: refine exact documentation exemptions, restore full validation for branding guidelines, retain write-freeze SQL validation and extend classifier and real Git regression coverage.
 
 - CI Phase 5E.2C: isolate backup-only validation from unrelated frontend setup and acceptance while retaining targeted security and synthetic recovery checks.
+
+- CI Phase 5E.3: require successful build and PostgreSQL contract gates before staging Pages deployment; retain main-only eligibility and add deployment wiring regression coverage.

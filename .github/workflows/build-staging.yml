@@ -183,8 +183,8 @@ jobs:
             exit 1
           fi
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [build, postgres-contracts]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

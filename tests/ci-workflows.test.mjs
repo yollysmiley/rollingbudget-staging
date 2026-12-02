@@ -170,3 +170,17 @@ test('protected live acceptance does not upload or enable sensitive diagnostic c
   }
   assert.match(liveWorkflow, /name: Remove sensitive temporary browser outputs\n        if: always\(\)/);
 });
+
+test('Pages deployment requires both successful same-run validation gates and main-only eligibility', () => {
+  const ci = workflow('build-staging.yml');
+  const deploy = ci.split('\n  deploy:\n')[1].split('\n  live-integration:')[0];
+  assert.deepEqual(deploy.split('\n').filter(line => /^    (if|needs):/.test(line)), [
+    "    if: success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'",
+    '    needs: [build, postgres-contracts]',
+  ]);
+  assert.match(deploy, /^      pages: write$/m);
+  assert.match(deploy, /^      id-token: write$/m);
+  assert.match(deploy, /^      name: github-pages$/m);
+  assert.match(deploy, /uses: actions\/deploy-pages@v4/);
+  assert.doesNotMatch(deploy, /always\(\)|continue-on-error|secrets\./);
+});
