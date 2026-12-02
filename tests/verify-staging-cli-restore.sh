@@ -6,15 +6,12 @@ work=$(mktemp -d)
 source_container="backup-source-$$"
 target_container="backup-target-$$"
 trap 'docker rm -f "$source_container" "$target_container" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+source "$(dirname "${BASH_SOURCE[0]}")/fixture-postgres-readiness.sh"
 supabase --version
 supabase db dump --help
 for c in "$source_container" "$target_container"; do
   docker run -d --name "$c" -e POSTGRES_PASSWORD=fixture-only -p 127.0.0.1::5432 postgres:17 >/dev/null
-  for i in $(seq 1 60); do
-    if docker exec "$c" pg_isready -U postgres >/dev/null; then break; fi
-    sleep 1
-  done
-  docker exec "$c" pg_isready -U postgres
+  wait_for_fixture_postgres "$c"
 done
 sql() { docker exec -i "$1" psql -X -U postgres -v ON_ERROR_STOP=1 "${@:2}"; }
 sql "$source_container" <<'SQL'

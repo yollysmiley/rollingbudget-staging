@@ -91,7 +91,7 @@ jobs:
         run: node --test tests/*.test.mjs tests/live/*.test.mjs
       - name: Run targeted backup security regression
         if: needs.classify.outputs.mode == 'backup'
-        run: node --test tests/staging-backup.test.mjs
+        run: node --test tests/staging-backup.test.mjs tests/fixture-postgres-readiness.test.mjs
       - uses: supabase/setup-cli@v1
         if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'backup'
         with:
@@ -100,7 +100,7 @@ jobs:
         if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'backup'
         run: |
           sudo apt-get update && sudo apt-get install -y age
-          bash -n scripts/export-staging-backup.sh tests/verify-staging-backup.sh tests/verify-staging-cli-restore.sh
+          for script in scripts/export-staging-backup.sh tests/verify-staging-backup.sh tests/verify-staging-cli-restore.sh tests/fixture-postgres-readiness.sh; do bash -n "$script"; done
           bash tests/verify-staging-backup.sh
           bash tests/verify-staging-cli-restore.sh
       - name: Run desktop and mobile acceptance tests

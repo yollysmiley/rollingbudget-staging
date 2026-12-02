@@ -42,8 +42,8 @@ test('only full and backup modes execute synthetic backup restore',()=>{
   const steps = build.split('\n      - ');
   const step = name => { const result = steps.find(s => s.startsWith(name+'\n')); assert.ok(result, name); return result; };
   for (const name of ['uses: actions/checkout@v5','uses: actions/setup-node@v5']) assert.ok(step(name).includes("if: needs.classify.outputs.mode != 'lightweight'"));
-  assert.ok(step('name: Run targeted backup security regression').includes("if: needs.classify.outputs.mode == 'backup'\n        run: node --test tests/staging-backup.test.mjs"));
-  assert.ok(step('name: Synthetic backup and restore regression').includes('bash -n scripts/export-staging-backup.sh tests/verify-staging-backup.sh tests/verify-staging-cli-restore.sh'));
+  assert.ok(step('name: Run targeted backup security regression').includes("if: needs.classify.outputs.mode == 'backup'\n        run: node --test tests/staging-backup.test.mjs tests/fixture-postgres-readiness.test.mjs"));
+  assert.ok(step('name: Synthetic backup and restore regression').includes('for script in scripts/export-staging-backup.sh tests/verify-staging-backup.sh tests/verify-staging-cli-restore.sh tests/fixture-postgres-readiness.sh; do bash -n "$script"; done'));
   for (const command of ['bash tests/verify-staging-backup.sh','bash tests/verify-staging-cli-restore.sh']) assert.ok(step('name: Synthetic backup and restore regression').includes(command));
   assert.doesNotMatch(build, /secrets\\./);
 });

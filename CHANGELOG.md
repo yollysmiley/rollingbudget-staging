@@ -203,3 +203,5 @@
 - CI Phase 5E.2C: isolate backup-only validation from unrelated frontend setup and acceptance while retaining targeted security and synthetic recovery checks.
 
 - CI Phase 5E.3: require successful build and PostgreSQL contract gates before staging Pages deployment; retain main-only eligibility and add deployment wiring regression coverage.
+
+- Fix synthetic PostgreSQL TCP readiness, safe startup diagnostics and independent backup shell syntax checks; add four executable readiness tests.

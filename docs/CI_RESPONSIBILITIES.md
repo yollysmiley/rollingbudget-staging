@@ -137,3 +137,7 @@ Backup mode retains checkout, Node setup, targeted `node --test tests/staging-ba
 ## Phase 5E.3 — deployment integrity
 
 The Pages deployment job requires successful same-run `build` and `postgres-contracts` jobs and retains its main-only, non-PR eligibility. A failed, cancelled or skipped prerequisite blocks deployment. Packaging remains in the build job; protected integration remains independently gated by both checks. Required check names, permissions and environment are unchanged. Local executable validation was not performed under the approved exception; hosted main deployment behavior remains to be verified after authorized rollout.
+
+## Restore readiness correction
+
+Synthetic restore waits for authenticated TCP SQL readiness, with at most 60 attempts and a five-second command timeout. Failure reports only container status and exit code; existing cleanup and restore assertions remain. Each shell script is syntax-checked independently. Mocked readiness tests run in full and backup modes.
