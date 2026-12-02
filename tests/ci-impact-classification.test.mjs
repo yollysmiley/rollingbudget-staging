@@ -10,7 +10,7 @@ test('exact presentation allowlist', () => {
 });
 test('exact backup allowlist', () => assert.equal(pr([modified('scripts/export-staging-backup.sh')]),'backup'));
 test('mixed, unknown and sensitive paths remain full', () => {
-  for (const path of ['README.md','styles/unknown.css','rollover-budget-app.html','scripts/account-model.mjs','supabase/migrations/example.sql','package-lock.json','.github/workflows/build-staging.yml','tests/browser/mobile.spec.js','auth-confirmation.html','../styles/brand.css']) assert.equal(pr([modified(path)]),'full',path);
+  for (const path of ['README.md','styles/unknown.css','rollover-budget-app.html','scripts/account-model.mjs','scripts/lib/backup-core.sh','supabase/migrations/example.sql','package-lock.json','.github/workflows/build-staging.yml','tests/browser/mobile.spec.js','auth-confirmation.html','../styles/brand.css']) assert.equal(pr([modified(path)]),'full',path);
   assert.equal(pr([modified('styles/brand.css'),modified('scripts/export-staging-backup.sh')]),'full');
   assert.equal(pr([modified('styles/brand.css'),modified('README.md')]),'full');
 });
