@@ -28,7 +28,8 @@ test('documentation-only build exemption is explicit and substantial gates remai
     'Run desktop and mobile acceptance tests',
   ]) {
     const section = ci.slice(ci.indexOf(`      - name: ${item}`));
-    assert.ok(section.startsWith(`      - name: ${item}\n        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'\n`), item);
+    const id = item === 'Run desktop and mobile acceptance tests' ? '        id: browser-acceptance\n' : '';
+    assert.ok(section.startsWith(`      - name: ${item}\n${id}        if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'\n`), item);
   }
   assert.match(ci, /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/);
 });

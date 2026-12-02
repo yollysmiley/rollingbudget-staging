@@ -205,3 +205,5 @@
 - CI Phase 5E.3: require successful build and PostgreSQL contract gates before staging Pages deployment; retain main-only eligibility and add deployment wiring regression coverage.
 
 - Fix synthetic PostgreSQL TCP readiness, safe startup diagnostics and independent backup shell syntax checks; add four executable readiness tests.
+
+- Restrict browser failure artifacts to failed browser acceptance and require TCP SQL readiness for the disposable migration database.

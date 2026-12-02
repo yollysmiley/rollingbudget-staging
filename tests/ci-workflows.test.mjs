@@ -9,6 +9,8 @@ test('PostgreSQL CI preserves B3, B1 and B4 assertions in isolated order', () =>
   const database = ci.split('\n  database:')[1].split('\n  postgres-contracts:')[0];
   assert.match(database, /image: postgres:17/);
   assert.match(database, /POSTGRES_DB: migration_replay/);
+  assert.ok(database.includes("--health-cmd \"PGPASSWORD=local-replay-only psql -X -w -h 127.0.0.1 -U postgres -d migration_replay -v ON_ERROR_STOP=1 -Atqc 'SELECT 1'\""));
+  assert.match(database, /--health-interval 5s\n          --health-timeout 5s\n          --health-retries 10/);
   assert.doesNotMatch(database, /secrets\.|supabase\.co|apply_migration|deploy-pages/);
   const ordered = [
     'bash scripts/verify-b3-upgrade.sh',
@@ -156,7 +158,7 @@ test('primary CI retains only deployment packaging and browser failure artifacts
   const uploads = steps.filter(step => /uses: actions\/upload-(?:pages-)?artifact@/.test(step));
   assert.equal(uploads.length, 2);
   assert.doesNotMatch(ci, /staging-frontend|Upload static staging build/);
-  assert.match(uploads[0], /^name: Retain browser reports and failure evidence\n        if: failure\(\)\n        uses: actions\/upload-artifact@v4\n/);
+  assert.match(uploads[0], /^name: Retain browser reports and failure evidence\n        if: failure\(\) && steps\.browser-acceptance\.outcome == 'failure'\n        uses: actions\/upload-artifact@v4\n/);
   assert.match(uploads[0], /name: browser-test-results-\$\{\{ github.run_id \}\}-\$\{\{ github.run_attempt \}\}/);
   assert.match(uploads[0], /path: \|\n            playwright-report\/\n            test-results\/\n          retention-days: 7\n          if-no-files-found: ignore/);
   assert.match(uploads[1], /^name: Package Pages artifact\n        if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'\n        uses: actions\/upload-pages-artifact@v3\n        with:\n          path: dist\n?$/);

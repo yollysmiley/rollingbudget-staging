@@ -141,3 +141,7 @@ The Pages deployment job requires successful same-run `build` and `postgres-cont
 ## Restore readiness correction
 
 Synthetic restore waits for authenticated TCP SQL readiness, with at most 60 attempts and a five-second command timeout. Failure reports only container status and exit code; existing cleanup and restore assertions remain. Each shell script is syntax-checked independently. Mocked readiness tests run in full and backup modes.
+
+## Increment B — CI responsibility cleanup
+
+Browser failure artifacts are collected only when the browser acceptance step fails, not when earlier setup or backup validation fails. The disposable PostgreSQL service health check uses authenticated TCP SQL against migration_replay; existing retry limits and synthetic isolation remain unchanged.

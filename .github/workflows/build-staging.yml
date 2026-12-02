@@ -104,10 +104,11 @@ jobs:
           bash tests/verify-staging-backup.sh
           bash tests/verify-staging-cli-restore.sh
       - name: Run desktop and mobile acceptance tests
+        id: browser-acceptance
         if: needs.classify.outputs.mode == 'full' || needs.classify.outputs.mode == 'presentation'
         run: npm run test:e2e
       - name: Retain browser reports and failure evidence
-        if: failure()
+        if: failure() && steps.browser-acceptance.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: browser-test-results-${{ github.run_id }}-${{ github.run_attempt }}
@@ -135,7 +136,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d migration_replay"
+          --health-cmd "PGPASSWORD=local-replay-only psql -X -w -h 127.0.0.1 -U postgres -d migration_replay -v ON_ERROR_STOP=1 -Atqc 'SELECT 1'"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
