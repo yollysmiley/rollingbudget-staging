@@ -33,3 +33,22 @@ test('database gate rejects every unexpected result',()=>{
     assert.equal(execute(script,{CLASSIFICATION,MODE,DATABASE}),expected?0:1,JSON.stringify({CLASSIFICATION,MODE,DATABASE}));
   }
 });
+
+test('required gates bind exact upstream results and run despite failed dependencies', () => {
+  const build = ci.split('\n  build:\n')[1].split('\n  database:')[0];
+  const database = ci.split('\n  database:\n')[1].split('\n  postgres-contracts:')[0];
+  const postgres = ci.split('\n  postgres-contracts:\n')[1].split('\n  deploy:')[0];
+  const expression = value => '$'+'{{ '+value+' }}';
+  for (const [job, needs, bindings] of [
+    [build,'classify',{CLASSIFICATION:'needs.classify.result',MODE:'needs.classify.outputs.mode'}],
+    [postgres,'[classify, database]',{CLASSIFICATION:'needs.classify.result',MODE:'needs.classify.outputs.mode',DATABASE:'needs.database.result'}],
+  ]) {
+    assert.ok(job.startsWith('    needs: '+needs+'\n    if: '+expression('always()')+'\n'));
+    const first = job.split('\n      - name: ')[1].split('\n        run:')[0];
+    const env = first.split('\n        env:\n')[1];
+    assert.ok(env);
+    assert.deepEqual(env.trim().split('\n').map(line=>line.trim()),Object.entries(bindings).map(([key,value])=>key+': '+expression(value)));
+    assert.doesNotMatch(first, /continue-on-error|^\s+if:/m);
+  }
+  assert.ok(database.startsWith("    needs: classify\n    if: needs.classify.outputs.mode == 'full'\n"));
+});

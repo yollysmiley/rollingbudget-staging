@@ -211,3 +211,5 @@
 - Extract shared backup generation library while preserving protected export guards and archive format; add executable failure-path coverage.
 
 - Exercise shared backup generation in the synthetic CLI restoration regression; preserve restoration and owner isolation assertions and verify the coverage manifest.
+
+- Harden CI classification with duplicate-record rejection, real Git merge fixtures and exact required gate wiring regression assertions.

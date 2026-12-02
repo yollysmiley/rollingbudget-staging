@@ -36,6 +36,7 @@ export function classifyCiChanges({ eventName, files, complete = false } = {}) {
   if (complete !== true || !Array.isArray(files) || files.length === 0) {
     return { mode: 'full', reason: 'incomplete or empty change list' };
   }
+  const seen = new Set();
   for (const file of files) {
     if (!file || typeof file !== 'object' || Array.isArray(file)) {
       return { mode: 'full', reason: 'invalid change record' };
@@ -45,6 +46,8 @@ export function classifyCiChanges({ eventName, files, complete = false } = {}) {
         typeof status !== 'string' || !VALID_STATUSES.has(status)) {
       return { mode: 'full', reason: 'invalid path or status' };
     }
+    if (seen.has(filename)) return { mode: 'full', reason: 'duplicate change record' };
+    seen.add(filename);
     if (status === 'renamed' || status === 'copied' ||
         (previousFilename !== undefined && previousFilename !== null)) {
       return { mode: 'full', reason: 'renamed, copied or ambiguous path' };

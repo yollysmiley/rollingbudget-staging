@@ -69,3 +69,7 @@ test('malformed paths and ambiguous records fail closed', () => {
     assert.equal(mode(pr([modified('README.md'), modified(path)])), 'full', path);
   }
 });
+
+test('duplicate documentation records fail closed', () => {
+  assert.equal(mode(pr([modified('README.md'), modified('README.md')])), 'full');
+});

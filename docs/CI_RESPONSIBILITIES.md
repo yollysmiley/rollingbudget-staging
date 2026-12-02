@@ -149,3 +149,7 @@ Browser failure artifacts are collected only when the browser acceptance step fa
 ## Shared backup restoration integration
 
 The synthetic CLI restore regression uses scripts/lib/backup-core.sh with disposable loopback PostgreSQL fixtures. It verifies the complete archive, both checksums, restored records, migration history and owner isolation. Protected entry-point tests remain separate; no workflow or credential boundary changes. Local validation exception authorized if needed.
+
+## Phase 5E.1 — classification and gate hardening
+
+Real disposable Git merge fixtures supplement simulated resolver tests. Duplicate documentation records fail closed. Required gate contracts verify exact dependency conditions and upstream result bindings alongside executable Bash decision tests. Hosted exemption and protected runtime verification remain rollout requirements.
