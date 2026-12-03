@@ -11,6 +11,7 @@ See [STAGING.md](STAGING.md) for staging configuration, local build instructions
 - [Feature specifications](docs/FEATURE_SPECIFICATIONS.md) — budget behavior, due days, recurring rules, year planning, and cloud recovery.
 - [Architecture and authentication](docs/ARCHITECTURE.md) — public and protected routes, authentication, database security, and responsive application structure.
 - [CI responsibilities](docs/CI_RESPONSIBILITIES.md) — workflow ownership, required checks, and test-data isolation.
+- [Live staging integration](docs/live-staging-tests.md) — protected authentication, owner isolation and recovery procedures.
 - [Browser acceptance tests](docs/browser-tests.md) — desktop/mobile testing guidance.
 - [Brand guidelines](docs/BRAND_GUIDELINES.md) — logo, palette, typography, and authentication branding.
 - [Dynamic account management plan](docs/DYNAMIC_ACCOUNT_MANAGEMENT_PLAN.md) — historical implementation contract (verify status against the application).
@@ -21,4 +22,4 @@ See [STAGING.md](STAGING.md) for staging configuration, local build instructions
 
 ## Development and validation
 
-The staging build and test commands are documented in [STAGING.md](STAGING.md) and [CI responsibilities](docs/CI_RESPONSIBILITIES.md). Pull requests must pass the existing unit and desktop/mobile regression checks. Production is not a build target.
+The staging build and test commands are documented in [STAGING.md](STAGING.md) and [CI responsibilities](docs/CI_RESPONSIBILITIES.md). Pull requests must satisfy both intended required checks, with regression selection governed by trusted base classification; full and presentation modes retain desktop/mobile acceptance. Production is not a build target.

@@ -64,3 +64,5 @@ The historical logout-diagnostics.yml workflow is removed in PR #98. TRACE_DIAGN
 ## Release evidence
 
 Before production promotion, require successful protected integration on the approved staging release SHA, including all seven authenticated browser scenarios and the API/B3 checks. Verify desktop/mobile recurring-manager logout and cross-tab logout results individually. Record the run and SHA, confirm cleanup succeeded and do not treat PR preflight as runtime validation.
+
+For automatic main-push integration, the same-run build and PostgreSQL gates must succeed first; credential-free preflight and safety tests are not repeated. Main Pages deployment is independently gated and can finish before live integration. Manual primary workflow dispatch does not invoke protected integration; use the separate manual live workflow. See [CI responsibilities](CI_RESPONSIBILITIES.md) for rollout evidence requirements.

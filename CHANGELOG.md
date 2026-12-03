@@ -213,3 +213,5 @@
 - Exercise shared backup generation in the synthetic CLI restoration regression; preserve restoration and owner isolation assertions and verify the coverage manifest.
 
 - Harden CI classification with duplicate-record rejection, real Git merge fixtures and exact required gate wiring regression assertions.
+
+- Reconcile the authoritative staging CI contract, browser, backup, live integration and rollout guidance with the consolidated workflows; preserve historical changelog and Git history. Hosted reduced-mode and protected runtime verification remain rollout requirements.
