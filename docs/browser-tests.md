@@ -31,3 +31,5 @@ Navigation completion is not authenticated budget readiness. After reload, await
 Targeted repeat command after building staging: `npx playwright test -g 'desktop recurring rule dates are saved|mobile automatic recurring backfill persists' --repeat-each=20 --retries=0` (40 executions, two distinct projects). Follow with the full regression suite. Record actual results and do not conceal failures with retries.
 
 Issue #55 also requires the protected credentialed recurring-date and January planning reload cases on both interfaces. Mocked coverage and PR test discovery are not live or deployed-site acceptance; see [live staging tests](live-staging-tests.md).
+
+Protected release acceptance also checks visible January opening balance independently in desktop KPI and mobile Plan month strip. The target year is seeded empty with a run marker for safe cleanup; first-save insertion is covered by existing mocked scenarios, not claimed as credentialed coverage.
