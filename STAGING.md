@@ -6,7 +6,7 @@ Backend: rollingbudget-staging (`phiscfwfuzeptetimdbo`). Production is not a bui
 
 The redesigned application source is `rollover-budget-app.html` in this repository. `scripts/build-staging.mjs` reads that file directly, injects only the staging Supabase URL, publishable key and storage namespace, adds a visible staging banner, and writes the static site to `dist/`. The workflow does not check out or build the pinned production application repository.
 
-GitHub Pages is enabled with GitHub Actions as the source. Pull requests build and test only; deployment occurs from `main`. The staging site is https://yollysmiley.github.io/rollingbudget-staging/.
+GitHub Pages is enabled with GitHub Actions as the source. Pull requests perform trusted change-aware validation only; deployment occurs from `main` after both required gates succeed. See [CI responsibilities](docs/CI_RESPONSIBILITIES.md). The staging site is https://yollysmiley.github.io/rollingbudget-staging/.
 
 ## Data separation
 
@@ -31,7 +31,7 @@ The browser acceptance suite in `tests/browser/budget.spec.js` targets the redes
 With Node.js 24:
 
 ```sh
-npm install --no-audit --no-fund
+npm ci --no-audit --no-fund
 node scripts/build-staging.mjs
 python3 -m http.server 4173 --directory dist
 ```
@@ -60,13 +60,13 @@ The public landing page uses `styles/homepage.css` and a split hero with a budge
 
 ## Phase 3A — Settings presentation separation
 
-Desktop Settings keeps its existing section navigation and controls. Mobile Settings now has independent year selection, year creation, and auto-cascade controls rather than moving desktop DOM nodes between responsive views. Both views use the existing `activeYear`, `db`, `switchYear`, `createNewYear`, and auto-cascade persistence logic. `styles/settings.css` is scoped to the Settings views and copied to `dist/app/styles/settings.css` by the staging build. Tests: `tests/settings-phase3a.test.mjs` and `tests/browser/mobile.spec.js`. Account exclusion calculations, year cloning, and profile/security functionality remain for Phases 3B–3D; this PR does not change those contracts.
+Desktop Settings keeps its existing section navigation and controls. Mobile Settings now has independent year selection, year creation, and auto-cascade controls rather than moving desktop DOM nodes between responsive views. Both views use the existing `activeYear`, `db`, `switchYear`, `createNewYear`, and auto-cascade persistence logic. `styles/settings.css` is scoped to the Settings views and copied to `dist/app/styles/settings.css` by the staging build. Tests: `tests/settings-ui-contract.test.mjs` and `tests/browser/mobile.spec.js`. Account exclusion calculations, year cloning, and profile/security functionality remain for Phases 3B–3D; this PR does not change those contracts.
 
 Phase A1 (rolling budget years, staging): the current calendar year and two future years are selectable from distinct desktop/mobile budget selectors, not Settings. All older saved cloud years and owner-scoped local-only/unsynced years remain discoverable, and selecting an empty future year does not create a database row. Changes to a virtual year save on first edit; that first successful cloud insert triggers the existing global recurring-rule backfill. A local/cloud divergence retains its local snapshot and marks the year for explicit reconciliation. The selected year is retained for the signed-in account within the browser session. Year cloning, complete revision tracking and richer conflict-resolution UI are deferred to later Phase A PRs. `scripts/year-discovery.mjs` is copied into both staging dist module locations; tests include `tests/year-discovery.test.mjs`, desktop/mobile/browser and cloud-save regressions.
 
 ### Phase 3A navigation revision
 
-The desktop header now exposes one **Budget** destination instead of separate Overview and Plan buttons. Desktop Settings uses four mutually exclusive submenu screens selected by sidebar buttons, rather than anchor scrolling. Mobile retains Overview and Plan in its navigation but Settings now opens a four-option menu; each option opens a dedicated detail screen with **Back to Settings**. Tests: `tests/desktop-settings-navigation.test.mjs`, `tests/browser/settings-navigation.spec.js`, and `tests/browser/mobile.spec.js`.
+The desktop header now exposes one **Budget** destination instead of separate Overview and Plan buttons. Desktop Settings uses four mutually exclusive submenu screens selected by sidebar buttons, rather than anchor scrolling. Mobile retains Overview and Plan in its navigation but Settings now opens a four-option menu; each option opens a dedicated detail screen with **Back to Settings**. Tests: `tests/settings-ui-contract.test.mjs`, `tests/browser/settings-navigation.spec.js`, and `tests/browser/mobile.spec.js`.
 
 
 ## Phase 3B — Account inclusion in budget totals and homepage navigation
@@ -93,7 +93,7 @@ Recurring-rule deletion is guarded by an owner-scoped versions compare-and-swap,
 
 ## Phase 2C release validation and rollback checklist
 
-1. Record the candidate staging `main` commit SHA, all three successful workflow run URLs, Pages deployment result, and the current known-good frontend commit.
+1. Record the candidate staging `main` commit SHA, successful primary workflow and protected integration job/run URLs, Pages deployment result, and the current known-good frontend commit.
 2. Read-only verify staging Supabase migration versions and owner-scoped RLS for `budget_accounts`, `budget_data`, `budget_expense_categories`, `budget_recurring_rules`, and `budget_ui_years`. Review current security advisors. Never copy staging users or data to production.
 3. Verify production migration compatibility *before* deployment. A frontend rollback cannot undo incompatible database migrations. Any production database change requires its own reviewed migration and recovery strategy, including a verified backup/restore capability.
 4. Run manual real-browser smoke tests on desktop and mobile: authentication, route refresh, recurring rules, expense categories, account isolation, save/reload, and logout. Record device, browser, results, and release commit.
@@ -109,4 +109,8 @@ Supabase security advisor reported **Leaked Password Protection Disabled**. Revi
 
 ### Manual live staging test policy
 
-Use GitHub Actions → **Live staging auth and database tests** → **Run workflow** → select `main` → **Run workflow**. The credentialed integration job is deliberately ineligible on PR branches, even if manually dispatched. The job retains the `staging-live-tests` environment; verify its deployment branch rules and required reviewers in GitHub Settings. For pre-merge PR validation use credential-free frontend and PostgreSQL workflows. A future pre-merge credentialed validation policy requires separate review of trusted refs and environment restrictions.
+Use GitHub Actions → **Live staging auth and database tests** → **Run workflow** → select `main` → **Run workflow**. The credentialed integration job is deliberately ineligible on PR branches, even if manually dispatched. The job retains the `staging-live-tests` environment; verify its explicit main-only deployment branch rule, disabled administrator bypass and environment secrets in GitHub Settings. Required reviewers may remain disabled under the approved [single-maintainer policy](docs/CI_RESPONSIBILITIES.md#approved-single-maintainer-policy). For pre-merge PR validation use credential-free frontend and PostgreSQL jobs in the primary workflow. A future pre-merge credentialed validation policy requires separate review of trusted refs and environment restrictions.
+
+## CI modernization rollout
+
+Follow the [current CI contract](docs/CI_RESPONSIBILITIES.md) for pre-merge protection checks, exact-SHA main validation and disposable exemption PRs. Existing historical phase descriptions above are not current CI wiring. No production promotion is permitted solely because PR checks passed.

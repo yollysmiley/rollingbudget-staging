@@ -20,6 +20,7 @@ while [[ $# -gt 0 ]]; do
   if [[ "$1" == -f ]]; then
     printf 'synthetic fixture\n' > "$2"
     [[ "${FAIL_DUMP:-0}" == 0 ]] || exit 1
+    if [[ "${EMPTY_DUMP:-0}" == 1 ]]; then : > "$2"; fi
     exit 0
   fi
   shift
@@ -40,6 +41,7 @@ reject() {
 ( export BACKUP_RECIPIENT=invalid; reject )
 [[ ! -e "$CALLS" ]]
 ( export FAIL_DUMP=1; reject )
+( export EMPTY_DUMP=1; reject )
 bash "$root/scripts/export-staging-backup.sh"
 [[ -z "$(ls -A "$TMPDIR")" ]]
 [[ $(ls -1 "$BACKUP_OUTPUT" | wc -l) == 2 ]]
@@ -50,6 +52,9 @@ age -d -i "$work/key" "$BACKUP_OUTPUT/backup.tar.gz.age" | gzip -dc | tar -xf - 
 for f in roles.sql schema.sql data.sql history_schema.sql history_data.sql; do
   grep -qx 'synthetic fixture' "$work/restored/$f"
 done
+test -s "$work/restored/coverage.txt"
+[[ $(ls -1 "$work/restored" | wc -l) == 7 ]]
+grep -q "coverage.txt" "$work/restored/SHA256SUMS"
 age-keygen -o "$work/wrong" 2>/dev/null
 if age -d -i "$work/wrong" "$BACKUP_OUTPUT/backup.tar.gz.age" >/dev/null 2>&1; then exit 1; fi
 echo 'Synthetic export and encryption checks passed'

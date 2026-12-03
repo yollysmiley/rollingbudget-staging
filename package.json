@@ -1,1 +1,12 @@
-{"name":"rollingbudget-staging","private":true,"type":"module","scripts":{"test:e2e":"playwright test"},"devDependencies":{"@playwright/test":"1.56.0"}}
+{
+  "name": "rollingbudget-staging",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:live-preflight": "node scripts/validate-live-tests.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.0"
+  }
+}

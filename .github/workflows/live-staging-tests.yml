@@ -1,7 +1,6 @@
 name: Live staging auth and database tests
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +10,7 @@ concurrency:
 jobs:
   integration:
     # Manual runs are supported on main; never expose staging secrets to PR branches.
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.workflow_ref == format('{0}/.github/workflows/build-staging.yml@refs/heads/main', github.repository)))
     environment: staging-live-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -30,12 +29,10 @@ jobs:
       - name: Build the current staging application
         run: node scripts/build-staging.mjs
       - name: Validate authenticated tests without credentials
+        if: github.event_name == 'workflow_dispatch'
         run: |
-          node --check tests/live/authenticated.spec.js
-          node --check scripts/live-staging-tests.mjs
-          node --check tests/live/b3-account-references.mjs
+          npm run test:live-preflight
           node --test tests/live/safety.test.mjs
-          npx playwright test --config=playwright.live.config.js --list
       - name: Test real authentication and current-table ownership policies
         run: node scripts/live-staging-tests.mjs
         env:
@@ -52,7 +49,7 @@ jobs:
           STAGING_TEST_A_PASSWORD: ${{ secrets.STAGING_TEST_A_PASSWORD }}
           STAGING_TEST_B_EMAIL: ${{ secrets.STAGING_TEST_B_EMAIL }}
           STAGING_TEST_B_PASSWORD: ${{ secrets.STAGING_TEST_B_PASSWORD }}
-      - name: Run authenticated desktop acceptance
+      - name: Run authenticated desktop and mobile acceptance
         run: npx playwright test --config=playwright.live.config.js
         env:
           STAGING_PUBLISHABLE_KEY: ${{ secrets.STAGING_PUBLISHABLE_KEY }}

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- PR #98 Phase 3E: replace mutable PR API enumeration with immutable Git revision checks and reject duplicate records and file-mode changes.
+
+- PR #98 Phase 3D: separate PostgreSQL classification, disposable database execution and required result reporting; preserve all database contracts and fail on unexpected skips. No application or production changes.
+
+- PR #98 Phase 3C: introduce trusted-base, fail-closed PR diff enumeration and optional documentation-only validation in the existing required build job; add resolver and workflow regression tests. Full main/manual and non-documentation validation, desktop/mobile browser coverage, synthetic backup checks, and protected credentials remain unchanged. PostgreSQL conditional execution remains a separate phase; production unchanged.
+
+- PR #98 Phase 3B: add a conservative, fail-closed CI change classifier and isolated unit tests. Documentation-only classification is not yet connected to workflows; all existing build, browser, database and credential boundaries remain unchanged. No production changes.
+
 - Phase C: extend isolated desktop/mobile category deletion regressions and document database reference integrity and release sequencing. No application or migration changes.
 
 - Align six frontend files and six integrity migrations with accepted production release for #92; staging migration and deployment require separate approval.
@@ -155,3 +163,59 @@
 - Added a dedicated Recurring Rules Manager with distinct desktop table and mobile card views.
 - Added monthly, every-two-months, quarterly, every-six-months, and annual frequencies; removed the end-month field.
 - Added enable/disable controls and regression coverage for frequency placement, legacy-rule safety, and mobile overflow.
+
+- CI Phase 5A: consolidate secret-free application and PostgreSQL validation with one classification job, preserving required check names and regression assertions.
+
+- CI Phase 5B.2: add advisory impact classifier and regression tests; no workflow execution changes.
+
+- CI Phase 5B.3: integrate trusted impact classification and explicit PostgreSQL and backup exemptions; retain browser coverage.
+
+- CI Phase 5B.4: add executable required-gate regression matrix and unsafe impact-diff scenarios.
+
+- CI Phase 5C.2: centralize credential-free live-test preflight and cover all six live harness sources; retain separate protected live preflight and credential boundaries. Add executable unit and workflow-contract regression coverage.
+
+- CI Phase 5C.3: depend on same-run required checks for automatic main live integration; retain manual preflight and protected credentials.
+
+- CI Phase 5C.4A: consolidate repeated workflow contract assertions and document regression ownership; retain executable and application coverage.
+
+- CI Phase 5C.4B: consolidate Settings source contracts; preserve separate desktop/mobile browser acceptance.
+
+- CI Phase 5C.4C: consolidate migration workflow assertions and retain exact migration manifest and database security coverage.
+
+- CI Phase 5C.4D.1: strengthen scoped regression contracts, remove duplicate literal gate assertions and rename classification workflow suite.
+
+- CI Phase 5D.2: retire the legacy staging browser-test branch push trigger while retaining main, PR and manual validation.
+
+- CI Phase 5D.3: remove redundant generic frontend upload while preserving Pages packaging and browser failure evidence.
+
+- CI Phase 5D.4A: add authenticated recurring-manager logout and cross-tab session isolation regression scenarios.
+
+- CI Phase 5D.4B: retire historical logout diagnostics; preserve protected integration and require runtime validation before production promotion.
+
+- CI Phase 5D.4C.1: update authenticated safe reporter allowlist and add synthetic output-safety regression tests.
+
+- CI Phase 5D.4C.2: document secure authenticated failure triage, fixture recovery and diagnostic secret retirement prerequisites.
+
+- CI Phase 5E.2A: add real Git repository classification regression fixtures without changing trusted classifier behavior.
+
+- CI Phase 5E.2B: refine exact documentation exemptions, restore full validation for branding guidelines, retain write-freeze SQL validation and extend classifier and real Git regression coverage.
+
+- CI Phase 5E.2C: isolate backup-only validation from unrelated frontend setup and acceptance while retaining targeted security and synthetic recovery checks.
+
+- CI Phase 5E.3: require successful build and PostgreSQL contract gates before staging Pages deployment; retain main-only eligibility and add deployment wiring regression coverage.
+
+- Fix synthetic PostgreSQL TCP readiness, safe startup diagnostics and independent backup shell syntax checks; add four executable readiness tests.
+
+- Restrict browser failure artifacts to failed browser acceptance and require TCP SQL readiness for the disposable migration database.
+
+- Extract shared backup generation library while preserving protected export guards and archive format; add executable failure-path coverage.
+
+- Exercise shared backup generation in the synthetic CLI restoration regression; preserve restoration and owner isolation assertions and verify the coverage manifest.
+
+- Harden CI classification with duplicate-record rejection, real Git merge fixtures and exact required gate wiring regression assertions.
+
+- Reconcile the authoritative staging CI contract, browser, backup, live integration and rollout guidance with the consolidated workflows; preserve historical changelog and Git history. Hosted reduced-mode and protected runtime verification remain rollout requirements.
+
+- Document the approved single-maintainer staging environment policy: independent environment reviewers are optional while there is one maintainer; preserve automated gates, explicit main-only restrictions, credential isolation and manual backup authorization. No workflow or repository settings changed.
+
+- Consolidate real Git resolver fixtures, suppress raw authenticated assertion details in favor of fixed diagnostic codes, align desktop/mobile integration naming and document residual workflow trust boundaries.

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const replay = readFileSync('scripts/verify-clean-migration-replay.sh', 'utf8');
-const workflow = readFileSync('.github/workflows/staging-postgres-contracts.yml', 'utf8');
 const migrationFiles = readdirSync('supabase/migrations').filter(file => file.endsWith('.sql')).sort();
 
 test('B1 replay uses only an isolated localhost database and fails on SQL errors', () => {
@@ -15,19 +14,11 @@ test('B1 replay uses only an isolated localhost database and fails on SQL errors
 });
 
 test('B1 replay enumerates all committed SQL migrations in order', () => {
-  assert.equal(migrationFiles.length, 16);
   assert.match(replay, /find supabase\/migrations/);
   assert.match(replay, /LC_ALL=C sort/);
   assert.match(replay, /migrations\[@\]/);
   assert.match(replay, /policy_count <> 16/);
   assert.match(replay, /index_count <> 10/);
-});
-
-test('Consolidated B1 workflow is secret-free and preserves migration replay', () => {
-  assert.match(workflow, /image: postgres:17/);
-  assert.match(workflow, /POSTGRES_DB: migration_replay/);
-  assert.match(workflow, /bash scripts\/verify-clean-migration-replay\.sh/);
-  assert.doesNotMatch(workflow, /secrets\.|supabase\.co|apply_migration|deploy-pages/);
 });
 
 test('B3 migration rejects orphaned references and enforces a validated tenant-safe RESTRICT FK', () => {

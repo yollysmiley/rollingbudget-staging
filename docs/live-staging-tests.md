@@ -4,7 +4,7 @@ The live workflow tests the current staging application from this repository. Th
 
 ## One-time setup
 
-Create GitHub environment `staging-live-tests` with required reviewer approval and restrict deployment branches to `main`. Add environment secrets `STAGING_PUBLISHABLE_KEY`, `STAGING_TEST_A_EMAIL`, `STAGING_TEST_A_PASSWORD`, `STAGING_TEST_B_EMAIL`, and `STAGING_TEST_B_PASSWORD`. Use two dedicated staging Supabase users with password sign-in enabled and confirmed test emails. Never paste passwords into chat.
+Create GitHub environment `staging-live-tests` with an explicit selected-branch restriction to `main`. Under the approved [single-maintainer policy](CI_RESPONSIBILITIES.md#approved-single-maintainer-policy), required reviewers and wait timers may remain disabled; disable administrator bypass. Verify the settings separately. Add environment secrets `STAGING_PUBLISHABLE_KEY`, `STAGING_TEST_A_EMAIL`, `STAGING_TEST_A_PASSWORD`, `STAGING_TEST_B_EMAIL`, and `STAGING_TEST_B_PASSWORD`. Use two dedicated staging Supabase users with password sign-in enabled and confirmed test emails. Never paste passwords into chat.
 
 The API ownership test reserves year 2199 for synthetic fixtures. Both test accounts must have no row for year 2199. The browser acceptance tests use year 2026, which must also be empty for both dedicated accounts. Existing records are checked before fixture creation; the tests fail rather than overwrite them. Do not use these accounts for normal manual testing while the workflow is running.
 
@@ -21,11 +21,48 @@ The legacy `budget_data` table is intentionally not used by this UI acceptance s
 
 ## Run and safety
 
-After review and merge to `main`, open Actions > Live staging auth and database tests > Run workflow, select `main`, then approve the protected environment. Pushes to `main` also run the workflow. Do not run credentialed code from an untrusted branch.
+After review and merge to `main`, open Actions > Live staging auth and database tests > Run workflow, select `main`, then dispatch the reviewed revision. No independent environment approval is required under the single-maintainer policy. Automatic main pushes invoke the protected reusable workflow only after the same-run build and PostgreSQL reporting gate succeed. Manual main dispatch runs its own credential-free preflight. Do not run credentialed code from an untrusted branch.
 
-Fixtures are inserted only into the reserved years and are tagged with a unique integration-run marker. Cleanup deletes only the exact test user's reserved year after verifying that marker. If cleanup fails or a runner is interrupted, inspect those exact year rows before rerunning. No admin key, traces, screenshots, videos, auth-state files, or downloaded user data are uploaded.
+Fixtures are inserted only into the reserved years and are tagged with a unique integration-run marker. Cleanup verifies the exact test owner and run marker before deleting reserved-year fixtures; browser and B3 tests also create and clean up run-owned account or recurring-rule fixtures. If cleanup fails or a runner is interrupted, inspect those exact year rows before rerunning. No admin key, traces, screenshots, videos, auth-state files, or downloaded user data are uploaded.
 
 This workflow is staging-only. It does not change production configuration, users, provider settings, database policies, or existing budget records.
 
 
 Live browser acceptance now establishes each dedicated synthetic account session in the browser's staging-only Supabase auth storage before visiting `/app/`. Logout checks the public homepage and verifies that reopening `/app/` remains blocked until another test account authenticates. No production accounts or data are used.
+
+Phase 5D.4A adds desktop/mobile recurring-manager logout with an unsaved private form and cross-tab logout propagation without refresh. Both use existing isolated A/B fixtures and owner-verified cleanup. Live execution requires the protected main environment; PR preflight only discovers these tests.
+
+The historical logout-diagnostics workflow is retired. Use the existing protected live integration on staging main for the current logout scenarios. Successful protected execution is required before production promotion. Do not enable sensitive captures or upload raw diagnostic output.
+
+The safe reporter recognizes all seven current authenticated browser scenarios by explicit title allowlist. It suppresses raw stdout/stderr and infrastructure details and emits fixed diagnostic codes for failed, timed-out, interrupted or unknown results. Raw assertion messages, stacks and received values are not printed. Never include credentials or user data in assertions; other runner output is not guaranteed safe.
+
+
+## Secure failure investigation
+
+1. Record the exact candidate SHA, workflow run ID, attempt, failing job and safe test title/status. Confirm that the run targets staging main and the protected environment, not production or a PR branch.
+2. Distinguish setup or preflight failures, authentication/RLS failures, browser assertions and cleanup failures. Use the approved scenario title, status and fixed diagnostic code to locate the failing test in source; reproduce with synthetic data. Do not copy raw logs into public issues or chat. Other runner output may contain sensitive data.
+3. Reproduce syntax/discovery failures with `npm run test:live-preflight` and synthetic unit failures with `node --test tests/live/*.test.mjs` in a complete checkout. Use ordinary credential-free desktop/mobile browser tests for UI reproduction. Do not enable live traces, screenshots, video, raw reporters, auth-state exports or artifact uploads.
+4. For a real authentication or isolation failure, inspect the current staging code and protected environment configuration. Keep credentials scoped to the existing integration steps. Do not bypass RLS, use a service-role key, change production, or run credentialed tests on an untrusted branch.
+5. Before rerunning, confirm fixture cleanup and that no other protected integration is active. Dispatch only the reviewed main revision through the protected workflow. Record the actual candidate SHA and result; a skipped job or PR discovery is not runtime evidence.
+
+## Interrupted-run fixture recovery
+
+Use the dedicated staging test users only. Stop and investigate if ownership or run identity cannot be established. Never delete all records for a user, clear a table, or remove records based solely on a year or a name prefix.
+
+| Suite | Expected fixtures | Required verification |
+| --- | --- | --- |
+| API ownership | budget_ui_years, year 2199 | Exact owner, year and budget_data.integrationRun; inspect any unexpected negative-test insert separately |
+| Browser acceptance | budget_ui_years, year 2026; budget_accounts | Exact owner, year and run marker; account ID integration- plus the same run UUID and name Integration account plus that UUID |
+| B3 account references | budget_accounts and budget_recurring_rules | Exact tracked fixture IDs, owner and run-specific names from the B3 harness |
+
+If cleanup was interrupted, establish the run identity from verified staging fixture metadata and the failed run's known fixture scope. If ambiguous, escalate to the staging maintainer rather than guessing. Reauthenticate as the exact dedicated owner and verify identity before recovery. Remove only verified run-owned dependent budget/rule records before their account records, confirm the exact fixtures are absent, and revoke the recovery session. Do not remove unrelated references to make account deletion succeed. The API negative tests also attempt unauthorized inserts in years 2198 and 2197; unexpected success is a security failure requiring separate investigation, not permission to delete arbitrary rows. Confirm reserved years are empty before rerunning. Record recovery outcome without publishing identifiers, tokens or budget data.
+
+## Retired diagnostic secret
+
+The historical logout-diagnostics.yml workflow is removed in PR #98. TRACE_DIAGNOSTICS_PASSPHRASE is not referenced by the three remaining workflow files in the audited candidate. This is not proof that the secret is absent or unused elsewhere. After an explicitly approved merge, an authorized maintainer should check repository, environment and applicable organization secret metadata, maintained branches, reusable workflows and external consumers. Verify retention or recovery needs for any previously encrypted diagnostic artifacts. Remove the obsolete secret only with separate approval after confirming no remaining consumer or recovery dependency. Do not read, export or rotate unrelated credentials. Keep the staging test credentials and STAGING_DB_URL intact.
+
+## Release evidence
+
+Before production promotion, require successful protected integration on the approved staging release SHA, including all seven authenticated browser scenarios and the API/B3 checks. Verify desktop/mobile recurring-manager logout and cross-tab logout results individually. Record the run and SHA, confirm cleanup succeeded and do not treat PR preflight as runtime validation.
+
+For automatic main-push integration, the same-run build and PostgreSQL gates must succeed first; credential-free preflight and safety tests are not repeated. Main Pages deployment is independently gated and can finish before live integration. Manual primary workflow dispatch does not invoke protected integration; use the separate manual live workflow. See [CI responsibilities](CI_RESPONSIBILITIES.md) for rollout evidence requirements.
