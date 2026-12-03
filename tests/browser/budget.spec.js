@@ -215,8 +215,11 @@ test('desktop recurring rule dates are saved and automatically backfilled withou
   expect(entries.map(entry => JSON.parse(entry.occurrenceId)[1])).toEqual(['01','04','07','10'].map(month => year + '-' + month + '-10'));
   await expect.poll(() => recurringSnapshot(page, year, name, true)).toEqual(original);
   await reloadWithHeldBudgetDiscovery(page);
+  await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
+  await expect(page.locator('#desktopRecurringButton')).toHaveAttribute('aria-current', 'page');
+  await expect(list).toBeVisible();
   await expect.poll(() => recurringSnapshot(page, year, name)).toEqual(original);
-  await page.locator('#desktopRecurringButton').click();
+  await expect(list).toContainText(name);
   await expect(list).toContainText(startDate);
   await expect(list).toContainText(endDate);
   await expect(list).toContainText('Quarterly');
