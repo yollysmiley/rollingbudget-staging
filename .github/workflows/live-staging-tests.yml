@@ -1,6 +1,17 @@
 name: Live staging auth and database tests
 on:
   workflow_call:
+    secrets:
+      STAGING_PUBLISHABLE_KEY:
+        required: true
+      STAGING_TEST_A_EMAIL:
+        required: true
+      STAGING_TEST_A_PASSWORD:
+        required: true
+      STAGING_TEST_B_EMAIL:
+        required: true
+      STAGING_TEST_B_PASSWORD:
+        required: true
   workflow_dispatch:
 permissions:
   contents: read

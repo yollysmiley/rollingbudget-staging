@@ -219,3 +219,5 @@
 - Document the approved single-maintainer staging environment policy: independent environment reviewers are optional while there is one maintainer; preserve automated gates, explicit main-only restrictions, credential isolation and manual backup authorization. No workflow or repository settings changed.
 
 - Consolidate real Git resolver fixtures, suppress raw authenticated assertion details in favor of fixed diagnostic codes, align desktop/mobile integration naming and document residual workflow trust boundaries.
+
+- Correct automatic reusable live integration by explicitly mapping the five required environment secret names and declaring them required; retain main-only protected execution, manual dispatch and exact credential-scope regression checks.
