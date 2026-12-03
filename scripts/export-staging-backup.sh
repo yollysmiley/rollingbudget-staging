@@ -40,3 +40,5 @@ mkdir "$work/encrypted"
 source "$(dirname "${BASH_SOURCE[0]}")/lib/backup-core.sh"
 backup_generate "$STAGING_DB_URL" "$BACKUP_RECIPIENT" "$work"
 mv "$work/encrypted" "$BACKUP_OUTPUT"
+
+# Temporary hosted CI classification probe; do not merge.
