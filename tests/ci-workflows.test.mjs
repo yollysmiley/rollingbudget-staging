@@ -78,7 +78,7 @@ test('PostgreSQL required gate preserves full execution and explicit exemptions'
   assert.ok(ci.includes("    if: needs.classify.outputs.mode == 'full'"));
   assert.ok(ci.includes('    needs: [classify, database]'));
   assert.ok(ci.includes('    if: '+ '$' + '{{ always() }}'));
-  assert.doesNotMatch(ci, /secrets\./);
+  assert.doesNotMatch(ci.split('\n  live-integration:\n')[0], /secrets\./);
 });
 
 const source = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -185,4 +185,23 @@ test('Pages deployment requires both successful same-run validation gates and ma
   assert.match(deploy, /^      name: github-pages$/m);
   assert.match(deploy, /uses: actions\/deploy-pages@v4/);
   assert.doesNotMatch(deploy, /always\(\)|continue-on-error|secrets\./);
+});
+
+test('reusable integration forwards only the five required environment secret names', () => {
+  const ci = workflow('build-staging.yml');
+  const caller = ci.split('\n  live-integration:\n')[1];
+  const names = ["STAGING_PUBLISHABLE_KEY","STAGING_TEST_A_EMAIL","STAGING_TEST_A_PASSWORD","STAGING_TEST_B_EMAIL","STAGING_TEST_B_PASSWORD"];
+  const expected = names.map(name => '      ' + name + ': $' + '{{ secrets.' + name + ' }}');
+  assert.equal(caller.trimEnd(), [
+    '    needs: [build, postgres-contracts]',
+    "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'",
+    '    uses: ./.github/workflows/live-staging-tests.yml',
+    '    secrets:',
+    ...expected
+  ].join('\n'));
+  const triggers = liveWorkflow.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.equal(triggers, ['  workflow_call:', '    secrets:', ...names.flatMap(name => ['      ' + name + ':', '        required: true']), '  workflow_dispatch:'].join('\n'));
+  assert.doesNotMatch(ci, /secrets: inherit/);
+  assert.doesNotMatch(caller, /environment:|runs-on:|steps:/);
+  assert.match(liveWorkflow, /^    environment: staging-live-tests$/m);
 });

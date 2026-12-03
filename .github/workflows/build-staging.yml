@@ -203,3 +203,9 @@ jobs:
     needs: [build, postgres-contracts]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/live-staging-tests.yml
+    secrets:
+      STAGING_PUBLISHABLE_KEY: ${{ secrets.STAGING_PUBLISHABLE_KEY }}
+      STAGING_TEST_A_EMAIL: ${{ secrets.STAGING_TEST_A_EMAIL }}
+      STAGING_TEST_A_PASSWORD: ${{ secrets.STAGING_TEST_A_PASSWORD }}
+      STAGING_TEST_B_EMAIL: ${{ secrets.STAGING_TEST_B_EMAIL }}
+      STAGING_TEST_B_PASSWORD: ${{ secrets.STAGING_TEST_B_PASSWORD }}
