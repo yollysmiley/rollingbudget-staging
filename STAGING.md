@@ -109,7 +109,7 @@ Supabase security advisor reported **Leaked Password Protection Disabled**. Revi
 
 ### Manual live staging test policy
 
-Use GitHub Actions → **Live staging auth and database tests** → **Run workflow** → select `main` → **Run workflow**. The credentialed integration job is deliberately ineligible on PR branches, even if manually dispatched. The job retains the `staging-live-tests` environment; verify its deployment branch rules and required reviewers in GitHub Settings. For pre-merge PR validation use credential-free frontend and PostgreSQL jobs in the primary workflow. A future pre-merge credentialed validation policy requires separate review of trusted refs and environment restrictions.
+Use GitHub Actions → **Live staging auth and database tests** → **Run workflow** → select `main` → **Run workflow**. The credentialed integration job is deliberately ineligible on PR branches, even if manually dispatched. The job retains the `staging-live-tests` environment; verify its explicit main-only deployment branch rule, disabled administrator bypass and environment secrets in GitHub Settings. Required reviewers may remain disabled under the approved [single-maintainer policy](docs/CI_RESPONSIBILITIES.md#approved-single-maintainer-policy). For pre-merge PR validation use credential-free frontend and PostgreSQL jobs in the primary workflow. A future pre-merge credentialed validation policy requires separate review of trusted refs and environment restrictions.
 
 ## CI modernization rollout
 

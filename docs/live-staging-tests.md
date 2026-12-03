@@ -4,7 +4,7 @@ The live workflow tests the current staging application from this repository. Th
 
 ## One-time setup
 
-Create GitHub environment `staging-live-tests` with required reviewer approval and restrict deployment branches to `main`. Add environment secrets `STAGING_PUBLISHABLE_KEY`, `STAGING_TEST_A_EMAIL`, `STAGING_TEST_A_PASSWORD`, `STAGING_TEST_B_EMAIL`, and `STAGING_TEST_B_PASSWORD`. Use two dedicated staging Supabase users with password sign-in enabled and confirmed test emails. Never paste passwords into chat.
+Create GitHub environment `staging-live-tests` with an explicit selected-branch restriction to `main`. Under the approved [single-maintainer policy](CI_RESPONSIBILITIES.md#approved-single-maintainer-policy), required reviewers and wait timers may remain disabled; disable administrator bypass. Verify the settings separately. Add environment secrets `STAGING_PUBLISHABLE_KEY`, `STAGING_TEST_A_EMAIL`, `STAGING_TEST_A_PASSWORD`, `STAGING_TEST_B_EMAIL`, and `STAGING_TEST_B_PASSWORD`. Use two dedicated staging Supabase users with password sign-in enabled and confirmed test emails. Never paste passwords into chat.
 
 The API ownership test reserves year 2199 for synthetic fixtures. Both test accounts must have no row for year 2199. The browser acceptance tests use year 2026, which must also be empty for both dedicated accounts. Existing records are checked before fixture creation; the tests fail rather than overwrite them. Do not use these accounts for normal manual testing while the workflow is running.
 
@@ -21,7 +21,7 @@ The legacy `budget_data` table is intentionally not used by this UI acceptance s
 
 ## Run and safety
 
-After review and merge to `main`, open Actions > Live staging auth and database tests > Run workflow, select `main`, then approve the protected environment. Automatic main pushes invoke the protected reusable workflow only after the same-run build and PostgreSQL reporting gate succeed. Manual main dispatch runs its own credential-free preflight. Do not run credentialed code from an untrusted branch.
+After review and merge to `main`, open Actions > Live staging auth and database tests > Run workflow, select `main`, then dispatch the reviewed revision. No independent environment approval is required under the single-maintainer policy. Automatic main pushes invoke the protected reusable workflow only after the same-run build and PostgreSQL reporting gate succeed. Manual main dispatch runs its own credential-free preflight. Do not run credentialed code from an untrusted branch.
 
 Fixtures are inserted only into the reserved years and are tagged with a unique integration-run marker. Cleanup verifies the exact test owner and run marker before deleting reserved-year fixtures; browser and B3 tests also create and clean up run-owned account or recurring-rule fixtures. If cleanup fails or a runner is interrupted, inspect those exact year rows before rerunning. No admin key, traces, screenshots, videos, auth-state files, or downloaded user data are uploaded.
 

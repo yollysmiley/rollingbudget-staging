@@ -215,3 +215,5 @@
 - Harden CI classification with duplicate-record rejection, real Git merge fixtures and exact required gate wiring regression assertions.
 
 - Reconcile the authoritative staging CI contract, browser, backup, live integration and rollout guidance with the consolidated workflows; preserve historical changelog and Git history. Hosted reduced-mode and protected runtime verification remain rollout requirements.
+
+- Document the approved single-maintainer staging environment policy: independent environment reviewers are optional while there is one maintainer; preserve automated gates, explicit main-only restrictions, credential isolation and manual backup authorization. No workflow or repository settings changed.
