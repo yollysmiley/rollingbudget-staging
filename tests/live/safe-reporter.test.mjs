@@ -23,7 +23,7 @@ test('reporter recognizes every current authenticated scenario', () => {
   const dynamic = spec.match(/for \(const view of \['desktop', 'mobile'\]\) \{\s*test\(view \+ '([^']+)'/);
   assert.ok(dynamic);
   titles.push(...['desktop', 'mobile'].map(view => view + dynamic[1]));
-  assert.equal(titles.length, 7);
+  assert.equal(titles.length, 9);
   assert.deepEqual(capture(reporter => {
     for (const title of titles) reporter.onTestEnd({ title }, { status: 'passed' });
   }), titles.map(title => 'PASSED ' + title));

@@ -63,3 +63,45 @@ test('integration account cleanup refuses other runs, owners, and names', async 
     [null, 'integration-run-1', 'owner-a', 'run-1']
   ]) assert.throws(() => assertOwnedAccountFixture(...bad), /ownership mismatch/);
 });
+
+test('release recurring cleanup requires exact owner, run name and known ID', async () => {
+  const { assertOwnedRecurringFixture } = await import('./safety.mjs');
+  const row = { id: 'rule-a', user_id: 'owner-a', name: 'Release recurring run-a desktop' };
+  assert.doesNotThrow(() => assertOwnedRecurringFixture(row, 'owner-a', row.name, 'run-a', 'rule-a'));
+  assert.doesNotThrow(() => assertOwnedRecurringFixture(row, 'owner-a', row.name, 'run-a'));
+  for (const [candidate, owner, name, run, id] of [
+    [row, 'owner-b', row.name, 'run-a', 'rule-a'],
+    [row, 'owner-a', row.name, 'run-b', 'rule-a'],
+    [row, 'owner-a', row.name, 'run-a', 'rule-b'],
+    [{ ...row, id: '' }, 'owner-a', row.name, 'run-a', null],
+    [{ ...row, name: 'Personal rule' }, 'owner-a', 'Personal rule', 'run-a', null]
+  ]) assert.throws(() => assertOwnedRecurringFixture(candidate, owner, name, run, id), /ownership mismatch/);
+});
+
+test('budget fixture cleanup requires exact owner, calendar year, marker and revision', async () => {
+  const { assertOwnedBudgetFixture } = await import('./safety.mjs');
+  const row = { user_id: 'owner-a', year: 2027, budget_data: { integrationRun: 'run-a' }, updated_at: '2027-01-01T00:00:00Z' };
+  assert.doesNotThrow(() => assertOwnedBudgetFixture(row, 'owner-a', 2027, 'run-a'));
+  for (const bad of [{ ...row, user_id: 'owner-b' }, { ...row, year: 2028 },
+    { ...row, budget_data: { integrationRun: 'run-b' } }, { ...row, updated_at: null }, null]) {
+    assert.throws(() => assertOwnedBudgetFixture(bad, 'owner-a', 2027, 'run-a'), /ownership mismatch/);
+  }
+});
+
+test('cleanup continues independent verified steps but blocks dependent account deletion on failure', async () => {
+  const { cleanupFixtureSteps } = await import('./safety.mjs');
+  const calls = [];
+  const steps = [
+    { code: 'BUDGET_CLEANUP', run: async () => { calls.push('first'); throw Error('private failure'); } },
+    { code: 'BUDGET_CLEANUP', run: async () => { calls.push('second'); } },
+    { code: 'RULE_CLEANUP', run: async () => { calls.push('rule'); } }
+  ];
+  assert.deepEqual(await cleanupFixtureSteps(steps, async () => calls.push('account')),
+    ['BUDGET_CLEANUP', 'ACCOUNT_CLEANUP_BLOCKED']);
+  assert.deepEqual(calls, ['first', 'second', 'rule']);
+  assert.deepEqual(await cleanupFixtureSteps(steps.slice(1), async () => calls.push('account')), []);
+  assert.equal(calls.at(-1), 'account');
+  assert.deepEqual(await cleanupFixtureSteps([], async () => { throw Error('private failure'); }), ['ACCOUNT_CLEANUP']);
+  assert.deepEqual(await cleanupFixtureSteps([{ code: 'RULE_CLEANUP', run: async () => { throw Error('private'); } }], async () => assert.fail('blocked')),
+    ['RULE_CLEANUP', 'ACCOUNT_CLEANUP_BLOCKED']);
+});

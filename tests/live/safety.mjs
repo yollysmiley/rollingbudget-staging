@@ -31,3 +31,33 @@ export function assertOwnedAccountFixture(row, id, userId, run) {
     throw new Error('Account fixture ownership mismatch; refusing cleanup');
   }
 }
+
+export function assertOwnedRecurringFixture(row, owner, name, run, expectedId = null) {
+  if (!row?.id || row.user_id !== owner || row.name !== name ||
+      !['desktop', 'mobile'].some(view => name === 'Release recurring ' + run + ' ' + view) ||
+      (expectedId !== null && row.id !== expectedId)) {
+    throw new Error('Recurring fixture ownership mismatch; refusing cleanup');
+  }
+}
+
+export function assertOwnedBudgetFixture(row, owner, year, run) {
+  if (row?.user_id !== owner || Number(row?.year) !== year ||
+      row?.budget_data?.integrationRun !== run || !row?.updated_at) {
+    throw new Error('Budget fixture ownership mismatch; refusing cleanup');
+  }
+}
+
+// Budget and rule cleanup are independent; account deletion requires all of them.
+export async function cleanupFixtureSteps(steps, removeAccount) {
+  const failures = [];
+  for (const step of steps) {
+    try { await step.run(); }
+    catch { failures.push(step.code === 'BUDGET_CLEANUP' ? 'BUDGET_CLEANUP' : 'RULE_CLEANUP'); }
+  }
+  if (failures.length) failures.push('ACCOUNT_CLEANUP_BLOCKED');
+  else {
+    try { await removeAccount(); }
+    catch { failures.push('ACCOUNT_CLEANUP'); }
+  }
+  return failures;
+}

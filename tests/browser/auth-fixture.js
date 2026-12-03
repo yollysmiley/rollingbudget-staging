@@ -38,10 +38,20 @@ export async function mockSignedInBudget(page) {
                     // Supabase queries are thenable both with and without a year filter.
                     then(resolve, reject) {
                       const failure = sessionStorage.getItem('__mock_budget_cloud_discovery_failure') === '1';
-                      return Promise.resolve(failure
+                      const response = failure
                         ? { data: null, error: { message: 'discovery offline' } }
-                        : { data: value === user.id ? Object.values(rows) : [], error: null }
-                      ).then(resolve, reject);
+                        : { data: value === user.id ? Object.values(rows) : [], error: null };
+                      // Opt-in one-shot gate for reload tests; no timer or changed default behavior.
+                      if (sessionStorage.getItem('__mock_hold_next_year_discovery') === '1') {
+                        sessionStorage.removeItem('__mock_hold_next_year_discovery');
+                        return new Promise(release => {
+                          window.__mockReleaseYearDiscovery = () => {
+                            delete window.__mockReleaseYearDiscovery;
+                            release(response);
+                          };
+                        }).then(resolve, reject);
+                      }
+                      return Promise.resolve(response).then(resolve, reject);
                     }
                   };
                   return Promise.resolve({ data: Object.values(rows), error: null });
@@ -232,4 +242,41 @@ export async function mockSignedInBudget(page) {
 }
 export async function expectAuthenticatedBudget(page) {
   await expect(page.locator('html')).toHaveClass(/budget-authenticated/);
+}
+
+/** Hold the next cloud-year discovery across a real navigation, then release it explicitly. */
+export async function reloadWithHeldBudgetDiscovery(page) {
+  await page.evaluate(() => sessionStorage.setItem('__mock_hold_next_year_discovery', '1'));
+  try {
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => typeof window.__mockReleaseYearDiscovery)).toBe('function');
+    await expect(page.locator('html')).not.toHaveClass(/budget-authenticated/);
+    await expect(page.locator('#authGateScreen')).toBeVisible();
+    expect(await page.evaluate(() => Object.keys(db))).toEqual([]);
+  } finally {
+    await page.evaluate(() => {
+      sessionStorage.removeItem('__mock_hold_next_year_discovery');
+      window.__mockReleaseYearDiscovery?.();
+    });
+  }
+  await expectAuthenticatedBudget(page);
+}
+
+// Read full occurrence identity and values from the hydrated budget or persisted mock cloud.
+export function recurringSnapshot(page, year, name, cloud = false) {
+  return page.evaluate(({ year, name, cloud }) => {
+    const budget = cloud
+      ? JSON.parse(sessionStorage.getItem('__mock_cloud_budget_rows') || '{}')[year]?.budget_data
+      : db[year];
+    return budget?.months?.map(month => month.fixed.filter(entry => entry.name === name)) ?? null;
+  }, { year, name, cloud });
+}
+
+// Read the persisted rule independently of the generated budget entries.
+export function recurringRuleSnapshot(page, name) {
+  return page.evaluate(ruleName => {
+    const rows = JSON.parse(sessionStorage.getItem('__mock_recurring_preview_rules') || '[]');
+    return rows.filter(rule => rule.user_id === 'browser-test-owner' && rule.name === ruleName)
+      .map(({ id, start_date, end_date, frequency }) => ({ id, start_date, end_date, frequency }));
+  }, name);
 }

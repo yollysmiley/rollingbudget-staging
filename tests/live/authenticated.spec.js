@@ -1,14 +1,15 @@
 import { test, expect, devices } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture } from './safety.mjs';
+import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps } from './safety.mjs';
 
 const URL = 'https://phiscfwfuzeptetimdbo.supabase.co';
-const YEAR = 2026;
+const YEAR = new Date().getFullYear();
 const RUN = randomUUID();
 const FIXTURE_ACCOUNT_ID = 'integration-' + RUN;
 let settings;
 let accounts = [];
 let uiLoggedOutOwners;
+let releaseFixtures;
 
 async function request(path, session, method = 'GET', body) {
   const response = await fetch(URL + path, {
@@ -34,13 +35,13 @@ async function api(path, session, method = 'GET', body) {
   return result.data;
 }
 
-function yearPath(userId) {
+function yearPath(userId, year = YEAR) {
   return '/rest/v1/budget_ui_years?select=user_id,year,budget_data,updated_at&user_id=eq.' +
-    encodeURIComponent(userId) + '&year=eq.' + YEAR;
+    encodeURIComponent(userId) + '&year=eq.' + year;
 }
 
-async function rows(account) {
-  return api(yearPath(account.user.id), account);
+async function rows(account, year = YEAR) {
+  return api(yearPath(account.user.id, year), account);
 }
 
 function fixture(label) {
@@ -105,7 +106,7 @@ async function switchTo(page, account, label) {
   await expect.poll(() => page.evaluate(id => budgetAccounts.some(account => account.id === id), FIXTURE_ACCOUNT_ID)).toBe(true);
   await expect(page.locator('html')).toHaveClass(/budget-authenticated/);
   if (label) {
-    await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe(label);
+    await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe(label);
     await page.evaluate(() => selectMonth(0));
     await expect(page.locator('#incomeBody input:not([type])').first()).toHaveValue(label);
   }
@@ -116,7 +117,7 @@ async function open(context, account, label) {
   page.on('dialog', dialog => dialog.accept());
   await establishSession(page, account);
   if (label) {
-    await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe(label);
+    await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe(label);
     await page.evaluate(() => selectMonth(0));
     await expect(page.locator('#incomeBody input:not([type])').first()).toHaveValue(label);
   }
@@ -139,26 +140,59 @@ async function cleanup(account, letter) {
     return response.json();
   });
   try {
-  const accountPath = '/rest/v1/budget_accounts?select=id,user_id,name&user_id=eq.' + encodeURIComponent(owner.user.id) + '&id=eq.' + encodeURIComponent(FIXTURE_ACCOUNT_ID);
-  const ownedAccounts = await api(accountPath, owner);
-  if (ownedAccounts.length > 1) throw new Error('Unexpected duplicate integration accounts; refusing cleanup');
-  if (ownedAccounts.length) assertOwnedAccountFixture(ownedAccounts[0], FIXTURE_ACCOUNT_ID, owner.user.id, RUN);
-  const existing = await rows(owner);
-  if (existing.length) {
-    const row = existing[0];
-    if (row.budget_data?.integrationRun !== RUN) {
-      throw new Error('Refusing to clean a staging budget row not created by this test run');
-    }
-    await api('/rest/v1/budget_ui_years?user_id=eq.' + account.user.id + '&year=eq.' + YEAR, owner, 'DELETE');
-  }
-  expect(await rows(owner)).toHaveLength(0);
-  // Delete only the verified run-owned account, after its budget references are gone.
-  if (ownedAccounts.length) {
-    const deleted = await api(accountPath, owner, 'DELETE');
-    expect(deleted).toHaveLength(1);
-    assertOwnedAccountFixture(deleted[0], FIXTURE_ACCOUNT_ID, owner.user.id, RUN);
-  }
-  expect(await api(accountPath, owner)).toHaveLength(0);
+    const accountPath = '/rest/v1/budget_accounts?select=id,user_id,name,updated_at&user_id=eq.' +
+      encodeURIComponent(owner.user.id) + '&id=eq.' + encodeURIComponent(FIXTURE_ACCOUNT_ID);
+    const scope = releaseFixtures.get(owner.user.id);
+    const years = [...new Set([YEAR, ...(scope?.years || [])])];
+    const steps = years.map(year => ({
+      code: 'BUDGET_CLEANUP',
+      run: async () => {
+        const existing = await rows(owner, year);
+        if (existing.length > 1) throw new Error('Unexpected duplicate budget fixture');
+        if (existing.length) {
+          const row = existing[0];
+          assertOwnedBudgetFixture(row, owner.user.id, year, RUN);
+          const deleted = await api(yearPath(owner.user.id, year) +
+            '&budget_data->>integrationRun=eq.' + encodeURIComponent(RUN) +
+            '&updated_at=eq.' + encodeURIComponent(row.updated_at), owner, 'DELETE');
+          expect(deleted).toHaveLength(1);
+          assertOwnedBudgetFixture(deleted[0], owner.user.id, year, RUN);
+        }
+        expect(await rows(owner, year)).toHaveLength(0);
+      }
+    }));
+    if (scope) steps.push({
+      code: 'RULE_CLEANUP',
+      run: async () => {
+        const rulePath = releaseRulePath(owner.user.id, scope.name);
+        const rules = await api(rulePath, owner);
+        if (rules.length > 1) throw new Error('Unexpected duplicate release rules; refusing cleanup');
+        for (const rule of rules) {
+          assertOwnedRecurringFixture(rule, owner.user.id, scope.name, RUN, scope.id);
+          const deleted = await api(rulePath + '&id=eq.' + encodeURIComponent(rule.id), owner, 'DELETE');
+          expect(deleted).toHaveLength(1);
+          assertOwnedRecurringFixture(deleted[0], owner.user.id, scope.name, RUN, rule.id);
+        }
+        expect(await api(rulePath, owner)).toHaveLength(0);
+      }
+    });
+    // Account removal is dependent on successful cleanup of every budget/rule.
+    // The database's foreign keys remain the final protection for other references.
+    const failures = await cleanupFixtureSteps(steps, async () => {
+      const ownedAccounts = await api(accountPath, owner);
+      if (ownedAccounts.length > 1) throw new Error('Unexpected duplicate integration accounts; refusing cleanup');
+      if (ownedAccounts.length) {
+        const row = ownedAccounts[0];
+        assertOwnedAccountFixture(row, FIXTURE_ACCOUNT_ID, owner.user.id, RUN);
+        if (!row.updated_at) throw new Error('Account revision missing; refusing cleanup');
+        const deleted = await api(accountPath + '&name=eq.' + encodeURIComponent(row.name) +
+          '&updated_at=eq.' + encodeURIComponent(row.updated_at), owner, 'DELETE');
+        expect(deleted).toHaveLength(1);
+        assertOwnedAccountFixture(deleted[0], FIXTURE_ACCOUNT_ID, owner.user.id, RUN);
+      }
+      expect(await api(accountPath, owner)).toHaveLength(0);
+    });
+    if (failures.length) throw new Error('Fixture cleanup incomplete: ' + failures.join(', '));
   } finally {
     const result = await request('/auth/v1/logout?scope=local', owner, 'POST');
     if (!logoutAccepted(result.status, result.data)) throw new Error('Cleanup session logout failed');
@@ -168,6 +202,7 @@ async function cleanup(account, letter) {
 test.beforeEach(async () => {
   accounts = [];
   uiLoggedOutOwners = new Set();
+  releaseFixtures = new Map();
   settings = requiredSettings(process.env);
   for (const letter of ['A', 'B']) {
     const result = await fetch(URL + '/auth/v1/token?grant_type=password', {
@@ -217,10 +252,10 @@ test('authenticated cloud save survives a fresh browser context', async ({ brows
   await name.press('Tab');
   const amount = page.locator('#incomeBody tr:not(.roll-row) input[aria-label="Income amount"]');
   await expect(amount).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.accountId)).toBe(FIXTURE_ACCOUNT_ID);
+  await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.accountId, YEAR)).toBe(FIXTURE_ACCOUNT_ID);
   await amount.fill('4321.25');
   await amount.press('Tab');
-  await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.amount)).toBe(4321.25);
+  await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.amount, YEAR)).toBe(4321.25);
 
   await expect.poll(async () => (await rows(account))[0]?.budget_data?.months?.[0]?.income?.[0]?.name).toBe('UI-SAVED');
   await expect.poll(async () => (await rows(account))[0]?.budget_data?.months?.[0]?.income?.[0]?.amount).toBe(4321.25);
@@ -230,8 +265,8 @@ test('authenticated cloud save survives a fresh browser context', async ({ brows
   try {
     const restored = await open(fresh, account, 'UI-SAVED');
     await expect(restored.locator('#incomeBody tr:not(.roll-row) input[aria-label="Income amount"]')).toHaveValue('4321.25');
-    await expect.poll(() => restored.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.accountId)).toBe(FIXTURE_ACCOUNT_ID);
-    await expect.poll(() => restored.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.amount)).toBe(4321.25);
+    await expect.poll(() => restored.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.accountId, YEAR)).toBe(FIXTURE_ACCOUNT_ID);
+    await expect.poll(() => restored.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.amount, YEAR)).toBe(4321.25);
     await expect(restored.locator('#incTotalBadge')).toHaveText('$4,321.25');
   } finally {
     await fresh.close();
@@ -284,7 +319,7 @@ test('UI logout clears the signed-in budget before another account is loaded', a
 
   // Authenticate as the other account in the same browser without carrying A's budget.
   await establishSession(page, b);
-  await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('LOGOUT-B');
+  await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('LOGOUT-B');
   await page.evaluate(() => selectMonth(0));
   await expect(page.locator('#incomeBody input:not([type])').first()).toHaveValue('LOGOUT-B');
   await expect(page.locator('#incomeBody')).not.toContainText('LOGOUT-A');
@@ -299,7 +334,7 @@ test('authenticated mobile navigation and owner isolation survive reload', async
     // Shared authentication helpers can assert the desktop income table; mobile
     // verifies owner-scoped state and its own visible navigation instead.
     const page = await open(mobile, a);
-    await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('MOBILE-A');
+    await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('MOBILE-A');
     await expect(page.locator('#mobileMenuButton')).toBeVisible();
     await page.locator('#mobileMenuButton').click();
     await page.locator('.mobile-sidebar-nav button[data-mobile-tab="settings"]').click();
@@ -315,7 +350,7 @@ test('authenticated mobile navigation and owner isolation survive reload', async
     await expect(page.locator('#mobileSettingsPanel')).toBeVisible();
     await expect(page.locator('.mobile-sidebar-nav button[data-mobile-tab="settings"]')).toHaveAttribute('aria-current', 'page');
     await switchTo(page, b);
-    await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('MOBILE-B');
+    await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('MOBILE-B');
     await expect.poll(() => page.evaluate(() => accountReadyOwner)).toBe(b.user.id);
     await expect(page.locator('#mobileSettingsPanel')).toBeVisible();
     await expect(page.locator('#mobileAuthBtn')).toBeVisible();
@@ -352,7 +387,7 @@ for (const view of ['desktop', 'mobile']) {
     });
     try {
       const page = await open(context, a);
-      await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('RULE-LOGOUT-A');
+      await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('RULE-LOGOUT-A');
       await openRecurringManagerForLogout(page, view);
       const name = page.locator('[data-recurring-form="' + view + '"] [data-rec-field="name"]');
       await name.fill('PRIVATE-RULE-A');
@@ -367,7 +402,7 @@ for (const view of ['desktop', 'mobile']) {
       await page.goto('/app/?page=recurring-rules');
       await expect(page.locator('#publicHeadline')).toBeVisible();
       await establishSession(page, b);
-      await expect.poll(() => page.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('RULE-LOGOUT-B');
+      await expect.poll(() => page.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('RULE-LOGOUT-B');
       await openRecurringManagerForLogout(page, view);
       await expect(name).toHaveValue('');
       await expect.poll(() => page.evaluate(() => JSON.stringify(db).includes('RULE-LOGOUT-A'))).toBe(false);
@@ -385,7 +420,7 @@ test('UI logout propagates to another tab without retaining account budget', asy
   const second = await context.newPage();
   await second.goto('/app/');
   await expect(second.locator('html')).toHaveClass(/budget-authenticated/);
-  await expect.poll(() => second.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('TAB-LOGOUT-A');
+  await expect.poll(() => second.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('TAB-LOGOUT-A');
   await second.evaluate(() => selectMonth(0));
   await expect(second.locator('#incomeBody input:not([type])').first()).toHaveValue('TAB-LOGOUT-A');
   await first.locator('#authBtn').click();
@@ -400,8 +435,149 @@ test('UI logout propagates to another tab without retaining account budget', asy
   await second.goto('/app/');
   await expect(second.locator('#publicHeadline')).toBeVisible();
   await establishSession(second, b);
-  await expect.poll(() => second.evaluate(() => db['2026']?.months?.[0]?.income?.[0]?.name)).toBe('TAB-LOGOUT-B');
+  await expect.poll(() => second.evaluate(year => db[year]?.months?.[0]?.income?.[0]?.name, YEAR)).toBe('TAB-LOGOUT-B');
   await second.evaluate(() => selectMonth(0));
   await expect(second.locator('#incomeBody input:not([type])').first()).toHaveValue('TAB-LOGOUT-B');
   await expect.poll(() => second.evaluate(() => JSON.stringify(db).includes('TAB-LOGOUT-A'))).toBe(false);
+});
+
+function releaseRulePath(owner, name) {
+  return '/rest/v1/budget_recurring_rules?select=id,user_id,name,start_date,end_date,frequency,amount&user_id=eq.' +
+    encodeURIComponent(owner) + '&name=eq.' + encodeURIComponent(name);
+}
+
+async function seedReleaseYears(account, year, next, name) {
+  // Global rules can affect saved years: refuse any nonempty dedicated owner.
+  for (const table of ['budget_ui_years', 'budget_accounts', 'budget_recurring_rules', 'budget_expense_categories']) {
+    const existing = await api('/rest/v1/' + table + '?select=user_id&user_id=eq.' +
+      encodeURIComponent(account.user.id), account);
+    expect(existing.length, 'Release fixture owner must be empty before setup').toBe(0);
+  }
+  const scope = { years: [year, next], name, id: null };
+  releaseFixtures.set(account.user.id, scope);
+  const inserted = await api('/rest/v1/budget_accounts', account, 'POST', {
+    id: FIXTURE_ACCOUNT_ID, user_id: account.user.id, name: 'Integration account ' + RUN, included: true
+  });
+  assertOwnedAccountFixture(inserted[0], FIXTURE_ACCOUNT_ID, account.user.id, RUN);
+  for (const savedYear of scope.years) {
+    const budget = fixture('RELEASE-' + RUN);
+    budget.months[0].income = [];
+    if (savedYear === year) budget.months[11].income = [
+      { name: 'December fixture ' + RUN, amount: 500, accountId: FIXTURE_ACCOUNT_ID }
+    ];
+    await api('/rest/v1/budget_ui_years', account, 'POST', {
+      user_id: account.user.id, year: savedYear, budget_data: budget, updated_at: new Date().toISOString()
+    });
+  }
+  return scope;
+}
+
+async function assertReleaseReady(page, owner) {
+  await expect(page.locator('html')).toHaveClass(/budget-authenticated/);
+  await expect.poll(() => page.evaluate(() => currentUser?.id)).toBe(owner);
+  await expect.poll(() => page.evaluate(() => accountReadyOwner)).toBe(owner);
+}
+
+function releaseOccurrences(budget, name) {
+  return budget?.months?.flatMap((month, index) => month.fixed.filter(entry => entry.name === name)
+    .map(entry => [index, entry.recurringRuleId, entry.occurrenceId, entry.amount, entry.dueDay])) ?? null;
+}
+
+async function checkReleaseOccurrences(page, account, year, name, expected) {
+  await expect.poll(async () => releaseOccurrences((await rows(account, year))[0]?.budget_data, name)).toEqual(expected);
+  await expect.poll(() => page.evaluate(({ year, name }) =>
+    db[year]?.months?.flatMap((month, index) => month.fixed.filter(entry => entry.name === name)
+      .map(entry => [index, entry.recurringRuleId, entry.occurrenceId, entry.amount, entry.dueDay])) ?? null,
+    { year, name })).toEqual(expected);
+}
+
+async function releasePersistence(browser, view) {
+  const account = accounts[0], year = YEAR, next = year + 1;
+  const name = 'Release recurring ' + RUN + ' ' + view;
+  const start = year + '-01-10', end = year + '-12-31';
+  const scope = await seedReleaseYears(account, year, next, name);
+  const mobile = view === 'mobile';
+  const context = await browser.newContext({
+    ...(mobile ? devices['iPhone 13'] : devices['Desktop Chrome']),
+    trace: 'off', screenshot: 'off', video: 'off'
+  });
+  try {
+    const page = await open(context, account);
+    await assertReleaseReady(page, account.user.id);
+    if (mobile) {
+      await page.locator('#mobileMenuButton').click();
+      await page.locator('[data-mobile-tab="plan"]').click();
+    } else await page.locator('#desktopBudgetButton').click();
+    const yearSelect = page.locator(mobile ? '#mobileActiveYearSelect' : '#activeYearSelect');
+    await yearSelect.selectOption(String(year));
+    await openRecurringManagerForLogout(page, view);
+    const form = page.locator('[data-recurring-form="' + view + '"]');
+    await form.locator('[data-rec-field="name"]').fill(name);
+    await form.locator('[data-rec-field="amount"]').fill('80');
+    await form.locator('[data-rec-field="startDate"]').fill(start);
+    await form.locator('[data-rec-field="endDate"]').fill(end);
+    await form.locator('[data-rec-field="frequency"]').selectOption('quarterly');
+    await page.locator(mobile ? '#recurringMobileView' : '#recurringDesktopView')
+      .getByRole('button', { name: 'Add rule' }).click();
+    const list = page.locator(mobile ? '#mobileRulesList' : '#desktopRulesList');
+    await expect(list).toContainText(name);
+    await expect.poll(async () => (await api(releaseRulePath(account.user.id, name), account)).length).toBe(1);
+    const [rule] = await api(releaseRulePath(account.user.id, name), account);
+    assertOwnedRecurringFixture(rule, account.user.id, name, RUN);
+    scope.id = rule.id;
+    expect([rule.start_date, rule.end_date, rule.frequency, Number(rule.amount)]).toEqual([start, end, 'quarterly', 80]);
+    const expected = ['01','04','07','10'].map(month =>
+      [Number(month)-1, rule.id, JSON.stringify([rule.id, year + '-' + month + '-10']), 80, 10]);
+    await checkReleaseOccurrences(page, account, year, name, expected);
+    await page.reload();
+    await assertReleaseReady(page, account.user.id);
+    await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
+    await expect(page.locator(mobile ? '[data-mobile-action="recurring"]' : '#desktopRecurringButton')).toHaveAttribute('aria-current', 'page');
+    await expect(list).toBeVisible();
+    await expect(list).toContainText(name);
+    await expect(list).toContainText(start);
+    await expect(list).toContainText('Quarterly');
+    if (!mobile) await expect(list).toContainText(end);
+    expect(await api(releaseRulePath(account.user.id, name), account)).toEqual([rule]);
+    await checkReleaseOccurrences(page, account, year, name, expected);
+    const source = (await rows(account, year))[0].budget_data;
+
+    if (mobile) {
+      await page.locator('#mobileMenuButton').click();
+      await page.locator('[data-mobile-tab="plan"]').click();
+    } else await page.locator('#desktopBudgetButton').click();
+    await yearSelect.selectOption(String(next));
+    const projection = page.locator(mobile ? '#mobileProjectJanuary' : '#desktopProjectJanuary');
+    await expect(projection).toBeVisible();
+    await projection.click();
+    await expect(page.locator('#rbDialogMessage')).toContainText('$180.00');
+    await page.locator('#rbDialogAccept').click();
+    await expect.poll(async () => (await rows(account, next))[0]?.budget_data?.months?.[0]?.recordedLeftover).toBe(180);
+    await expect(projection).toBeHidden();
+    await page.reload();
+    await assertReleaseReady(page, account.user.id);
+    await expect(page).toHaveURL(/[?&]page=budget(?:&|$)/);
+    await expect(yearSelect).toHaveValue(String(next));
+    await expect.poll(() => page.evaluate(() => selectedIdx)).toBe(0);
+    await expect.poll(() => page.evaluate(y => db[y]?.months?.[0]?.recordedLeftover, String(next))).toBe(180);
+    await expect(projection).toBeHidden();
+    const opening = mobile
+      ? page.locator('#rollingStrip .month-pill.active .m-sub')
+      : page.locator('#kpiGrid .kpi-card').filter({ hasText: 'Rolled In From Last Month' }).locator('.kpi-val');
+    await expect(opening).toBeVisible();
+    await expect(opening).toHaveText(mobile ? 'In: $180.00' : '$180.00');
+    await checkReleaseOccurrences(page, account, year, name, expected);
+    expect((await rows(account, year))[0].budget_data).toEqual(source);
+    expect(releaseOccurrences((await rows(account, next))[0]?.budget_data, name)).toEqual([]);
+  } finally {
+    await context.close();
+  }
+}
+
+test('desktop credentialed recurring dates and January planning survive reload', async ({ browser }) => {
+  await releasePersistence(browser, 'desktop');
+});
+
+test('mobile credentialed recurring dates and January planning survive reload', async ({ browser }) => {
+  await releasePersistence(browser, 'mobile');
 });

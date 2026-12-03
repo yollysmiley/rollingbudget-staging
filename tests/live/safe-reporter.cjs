@@ -5,7 +5,9 @@ const TESTS = new Set([
   "authenticated mobile navigation and owner isolation survive reload",
   "desktop recurring manager logout discards private form and budget state",
   "mobile recurring manager logout discards private form and budget state",
-  "UI logout propagates to another tab without retaining account budget"
+  "UI logout propagates to another tab without retaining account budget",
+  "desktop credentialed recurring dates and January planning survive reload",
+  "mobile credentialed recurring dates and January planning survive reload"
 ]);
 const STATUSES = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 
