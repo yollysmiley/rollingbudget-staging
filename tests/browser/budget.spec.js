@@ -1,4 +1,4 @@
-import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot } from './auth-fixture.js';
+import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot, recurringRuleSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
 import { readFileSync } from 'node:fs';
@@ -209,12 +209,19 @@ test('desktop recurring rule dates are saved and automatically backfilled withou
   await expect.poll(async () => (await recurringSnapshot(page, year, name))?.map(month => month.length)).toEqual(distribution);
   const original = await recurringSnapshot(page, year, name);
   const entries = original.flat();
+  const persistedRules = await recurringRuleSnapshot(page, name);
+  expect(persistedRules).toEqual([{ id: expect.any(String), start_date: startDate, end_date: endDate, frequency: 'quarterly' }]);
+  const [persistedRule] = persistedRules;
+  expect(persistedRule.id).not.toBe('');
+  expect(entries.map(entry => entry.recurringRuleId)).toEqual(entries.map(() => persistedRule.id));
+  expect(entries.map(entry => JSON.parse(entry.occurrenceId)[0])).toEqual(entries.map(() => persistedRule.id));
   expect(entries).toHaveLength(4);
   expect(entries.map(entry => [entry.amount, entry.dueDay])).toEqual(Array.from({length: 4}, () => [80, 10]));
   expect(new Set(entries.map(entry => entry.occurrenceId)).size).toBe(4);
   expect(entries.map(entry => JSON.parse(entry.occurrenceId)[1])).toEqual(['01','04','07','10'].map(month => year + '-' + month + '-10'));
   await expect.poll(() => recurringSnapshot(page, year, name, true)).toEqual(original);
   await reloadWithHeldBudgetDiscovery(page);
+  await expect.poll(() => recurringRuleSnapshot(page, name)).toEqual(persistedRules);
   await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
   await expect(page.locator('#desktopRecurringButton')).toHaveAttribute('aria-current', 'page');
   await expect(list).toBeVisible();

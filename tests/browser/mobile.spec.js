@@ -1,4 +1,4 @@
-import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot } from './auth-fixture.js';
+import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot, recurringRuleSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
 import { test, expect } from '@playwright/test';
@@ -424,14 +424,14 @@ test('recurring date forms are distinct on mobile and desktop without manual pre
 test('mobile automatic recurring backfill persists across desktop layout and reload', async ({ page }) => {
   const year = await page.locator('#mobileActiveYearSelect').inputValue();
   const name = 'Verified expense';
-  const startDate = year + '-01-05', endDate = year + '-12-31';
+  const startDate = year + '-01-05';
   await page.locator('#mobileMenuButton').click();
   await page.locator('.mobile-sidebar-nav button[data-mobile-action="recurring"]').click();
   const form = page.locator('[data-recurring-form="mobile"]');
   await form.locator('[data-rec-field="name"]').fill(name);
   await form.locator('[data-rec-field="amount"]').fill('125');
   await form.locator('[data-rec-field="startDate"]').fill(startDate);
-  await form.locator('[data-rec-field="endDate"]').fill(endDate);
+  await expect(form.locator('[data-rec-field="endDate"]')).toHaveValue('');
   await form.locator('[data-rec-field="frequency"]').selectOption('monthly');
   await page.locator('#recurringMobileView').getByRole('button', { name: 'Add rule' }).click();
   const list = page.locator('#mobileRulesList');
@@ -441,11 +441,18 @@ test('mobile automatic recurring backfill persists across desktop layout and rel
   await expect.poll(async () => (await recurringSnapshot(page, year, name))?.map(month => month.length)).toEqual(Array(12).fill(1));
   const original = await recurringSnapshot(page, year, name);
   const entries = original.flat();
+  const persistedRules = await recurringRuleSnapshot(page, name);
+  expect(persistedRules).toEqual([{ id: expect.any(String), start_date: startDate, end_date: null, frequency: 'monthly' }]);
+  const [persistedRule] = persistedRules;
+  expect(persistedRule.id).not.toBe('');
+  expect(entries.map(entry => entry.recurringRuleId)).toEqual(entries.map(() => persistedRule.id));
+  expect(entries.map(entry => JSON.parse(entry.occurrenceId)[0])).toEqual(entries.map(() => persistedRule.id));
   expect(entries.map(entry => [entry.amount, entry.dueDay])).toEqual(Array.from({length: 12}, () => [125, 5]));
   expect(new Set(entries.map(entry => entry.occurrenceId)).size).toBe(12);
   expect(entries.map(entry => JSON.parse(entry.occurrenceId)[1])).toEqual(Array.from({length: 12}, (_, i) => year + '-' + String(i + 1).padStart(2, '0') + '-05'));
   await expect.poll(() => recurringSnapshot(page, year, name, true)).toEqual(original);
   await reloadWithHeldBudgetDiscovery(page);
+  await expect.poll(() => recurringRuleSnapshot(page, name)).toEqual(persistedRules);
   await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
   await expect(page.locator('[data-mobile-action="recurring"]')).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => recurringSnapshot(page, year, name)).toEqual(original);
@@ -456,6 +463,7 @@ test('mobile automatic recurring backfill persists across desktop layout and rel
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.reload();
   await expectAuthenticatedBudget(page);
+  await expect.poll(() => recurringRuleSnapshot(page, name)).toEqual(persistedRules);
   await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
   await expect(page.locator('#desktopRecurringButton')).toHaveAttribute('aria-current', 'page');
   await expect.poll(() => recurringSnapshot(page, year, name)).toEqual(original);
@@ -463,7 +471,7 @@ test('mobile automatic recurring backfill persists across desktop layout and rel
   await expect(desktopList).toBeVisible();
   await expect(desktopList).toContainText(name);
   await expect(desktopList).toContainText(startDate);
-  await expect(desktopList).toContainText(endDate);
+  await expect(desktopList).toContainText('No end date');
   await expect(desktopList).toContainText('Monthly');
   await expect.poll(() => recurringSnapshot(page, year, name, true)).toEqual(original);
 });

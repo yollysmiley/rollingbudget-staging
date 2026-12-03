@@ -247,14 +247,17 @@ export async function expectAuthenticatedBudget(page) {
 /** Hold the next cloud-year discovery across a real navigation, then release it explicitly. */
 export async function reloadWithHeldBudgetDiscovery(page) {
   await page.evaluate(() => sessionStorage.setItem('__mock_hold_next_year_discovery', '1'));
-  await page.reload();
-  await expect.poll(() => page.evaluate(() => typeof window.__mockReleaseYearDiscovery)).toBe('function');
   try {
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => typeof window.__mockReleaseYearDiscovery)).toBe('function');
     await expect(page.locator('html')).not.toHaveClass(/budget-authenticated/);
     await expect(page.locator('#authGateScreen')).toBeVisible();
     expect(await page.evaluate(() => Object.keys(db))).toEqual([]);
   } finally {
-    await page.evaluate(() => window.__mockReleaseYearDiscovery());
+    await page.evaluate(() => {
+      sessionStorage.removeItem('__mock_hold_next_year_discovery');
+      window.__mockReleaseYearDiscovery?.();
+    });
   }
   await expectAuthenticatedBudget(page);
 }
@@ -267,4 +270,13 @@ export function recurringSnapshot(page, year, name, cloud = false) {
       : db[year];
     return budget?.months?.map(month => month.fixed.filter(entry => entry.name === name)) ?? null;
   }, { year, name, cloud });
+}
+
+// Read the persisted rule independently of the generated budget entries.
+export function recurringRuleSnapshot(page, name) {
+  return page.evaluate(ruleName => {
+    const rows = JSON.parse(sessionStorage.getItem('__mock_recurring_preview_rules') || '[]');
+    return rows.filter(rule => rule.user_id === 'browser-test-owner' && rule.name === ruleName)
+      .map(({ id, start_date, end_date, frequency }) => ({ id, start_date, end_date, frequency }));
+  }, name);
 }
