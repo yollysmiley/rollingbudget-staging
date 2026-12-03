@@ -23,3 +23,5 @@ See [STAGING.md](STAGING.md) for staging configuration, local build instructions
 ## Development and validation
 
 The staging build and test commands are documented in [STAGING.md](STAGING.md) and [CI responsibilities](docs/CI_RESPONSIBILITIES.md). Pull requests must satisfy both intended required checks, with regression selection governed by trusted base classification; full and presentation modes retain desktop/mobile acceptance. Production is not a build target.
+
+<!-- Temporary hosted CI classification probe; do not merge. -->
