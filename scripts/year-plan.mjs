@@ -105,3 +105,5 @@ export function canApplyJanuaryOpening(targetYear) {
   // A nonzero opening balance represents an existing manual choice.
   return Number(targetYear.months[0].recordedLeftover) === 0;
 }
+
+// Temporary hosted CI classification probe; do not merge.
