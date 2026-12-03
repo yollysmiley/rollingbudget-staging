@@ -31,3 +31,11 @@ export function assertOwnedAccountFixture(row, id, userId, run) {
     throw new Error('Account fixture ownership mismatch; refusing cleanup');
   }
 }
+
+export function assertOwnedRecurringFixture(row, owner, name, run, expectedId = null) {
+  if (!row?.id || row.user_id !== owner || row.name !== name ||
+      !['desktop', 'mobile'].some(view => name === 'Release recurring ' + run + ' ' + view) ||
+      (expectedId !== null && row.id !== expectedId)) {
+    throw new Error('Recurring fixture ownership mismatch; refusing cleanup');
+  }
+}

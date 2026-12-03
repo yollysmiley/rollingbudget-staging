@@ -63,3 +63,17 @@ test('integration account cleanup refuses other runs, owners, and names', async 
     [null, 'integration-run-1', 'owner-a', 'run-1']
   ]) assert.throws(() => assertOwnedAccountFixture(...bad), /ownership mismatch/);
 });
+
+test('release recurring cleanup requires exact owner, run name and known ID', async () => {
+  const { assertOwnedRecurringFixture } = await import('./safety.mjs');
+  const row = { id: 'rule-a', user_id: 'owner-a', name: 'Release recurring run-a desktop' };
+  assert.doesNotThrow(() => assertOwnedRecurringFixture(row, 'owner-a', row.name, 'run-a', 'rule-a'));
+  assert.doesNotThrow(() => assertOwnedRecurringFixture(row, 'owner-a', row.name, 'run-a'));
+  for (const [candidate, owner, name, run, id] of [
+    [row, 'owner-b', row.name, 'run-a', 'rule-a'],
+    [row, 'owner-a', row.name, 'run-b', 'rule-a'],
+    [row, 'owner-a', row.name, 'run-a', 'rule-b'],
+    [{ ...row, id: '' }, 'owner-a', row.name, 'run-a', null],
+    [{ ...row, name: 'Personal rule' }, 'owner-a', 'Personal rule', 'run-a', null]
+  ]) assert.throws(() => assertOwnedRecurringFixture(candidate, owner, name, run, id), /ownership mismatch/);
+});

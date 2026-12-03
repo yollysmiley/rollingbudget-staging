@@ -223,3 +223,5 @@
 - Correct automatic reusable live integration by explicitly mapping the five required environment secret names and declaring them required; retain main-only protected execution, manual dispatch and exact credential-scope regression checks.
 
 - Strengthen recurring-rule reload regression coverage after hosted probe #106: wait for authenticated hydration, explicitly hold/release mock cloud discovery on desktop and mobile, verify full calendar dates and exact saved occurrences, preserve disable-rule entries, and assert automatic recurring-route restoration and active navigation without reopening the manager. Preserve open-ended mobile coverage, verify occurrence ownership against the persisted rule, and clean up held discovery even when navigation or barrier detection fails. No application behavior changed; related to #55.
+
+- Extend protected staging browser acceptance for #55 with distinct desktop/mobile real recurring-date and future-year January projection persistence, exact owner/run-scoped cleanup, and safe reporter coverage. No workflow, application or schema changes; live validation remains main-only.

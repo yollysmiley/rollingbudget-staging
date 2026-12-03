@@ -34,7 +34,7 @@ Phase 5D.4A adds desktop/mobile recurring-manager logout with an unsaved private
 
 The historical logout-diagnostics workflow is retired. Use the existing protected live integration on staging main for the current logout scenarios. Successful protected execution is required before production promotion. Do not enable sensitive captures or upload raw diagnostic output.
 
-The safe reporter recognizes all seven current authenticated browser scenarios by explicit title allowlist. It suppresses raw stdout/stderr and infrastructure details and emits fixed diagnostic codes for failed, timed-out, interrupted or unknown results. Raw assertion messages, stacks and received values are not printed. Never include credentials or user data in assertions; other runner output is not guaranteed safe.
+The safe reporter recognizes all nine current authenticated browser scenarios by explicit title allowlist. It suppresses raw stdout/stderr and infrastructure details and emits fixed diagnostic codes for failed, timed-out, interrupted or unknown results. Raw assertion messages, stacks and received values are not printed. Never include credentials or user data in assertions; other runner output is not guaranteed safe.
 
 
 ## Secure failure investigation
@@ -63,8 +63,14 @@ The historical logout-diagnostics.yml workflow is removed in PR #98. TRACE_DIAGN
 
 ## Release evidence
 
-Before production promotion, require successful protected integration on the approved staging release SHA, including all seven authenticated browser scenarios and the API/B3 checks. Verify desktop/mobile recurring-manager logout and cross-tab logout results individually. Record the run and SHA, confirm cleanup succeeded and do not treat PR preflight as runtime validation.
+Before production promotion, require successful protected integration on the approved staging release SHA, including all nine authenticated browser scenarios and the API/B3 checks. Verify desktop/mobile recurring-manager logout and cross-tab logout results individually. Record the run and SHA, confirm cleanup succeeded and do not treat PR preflight as runtime validation.
 
 For automatic main-push integration, the same-run build and PostgreSQL gates must succeed first; credential-free preflight and safety tests are not repeated. Main Pages deployment is independently gated and can finish before live integration. Manual primary workflow dispatch does not invoke protected integration; use the separate manual live workflow. See [CI responsibilities](CI_RESPONSIBILITIES.md) for rollout evidence requirements.
 
 The automatic caller explicitly maps the five named staging test secrets and the reusable workflow declares each required. The called job retains staging-live-tests, which supplies the environment-scoped values. No repository-level copies or broad inheritance are needed. A required declaration checks the mapping, not the secret value; the runtime harness still rejects missing settings. PR checks verify wiring but cannot establish actual credential delivery. See https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows.
+
+## Issue #55 release persistence coverage
+
+Two additional protected browser scenarios create a bounded quarterly rule through the distinct desktop/mobile forms, verify exact real API rule dates, amount and owner-linked occurrences, reload the recurring route, then select the next calendar year and explicitly confirm January projection ($500 December fixture income minus four $80 occurrences = $180). Verify the saved cloud balance, selected year and January after reload, unchanged source budget and no out-of-range target occurrences. Both years are explicitly seeded with run-marked synthetic documents (target empty); this tests saving a future-year plan, not first insertion. Before either new scenario writes, the selected dedicated test owner must have no budget years, accounts, recurring rules or expense categories. Cleanup checks exact owner/year/run marker for both reserved calendar years and exact owner/run-specific rule name and ID before deleting the rule and then the account. The pre-existing year 2026 scenarios and API/B3 suite remain unchanged. An interrupted run requires exact verification of current and next calendar-year rows and the run-specific rule name/ID; never delete unrelated data. PR discovery and synthetic safety tests are credential-free; live execution remains main-only.
+
+For release assurance, verify the Pages deployment revision against the intended staging main SHA and independently request /app/?page=overview, budget, recurring-rules and settings on the deployed Pages origin. Confirm authenticated route access and refresh in an authorized staging browser; unauthenticated redirects alone are not authenticated acceptance. Record exact run/deployment links, individual live scenarios, cleanup and any remaining blockers in #55 before closure.
