@@ -23,3 +23,9 @@ Desktop and mobile browser tests verify the manager has no Back to budget contro
 The confirmation page is built as a separate static route and tested on desktop and mobile Chromium. Browser tests stub the Supabase client to cover successful session detection and invalid or expired links without contacting the staging Auth API or creating real users. Live email delivery and a real inbox confirmation still require a staging smoke test.
 
 Settings structural regression ownership: `tests/settings-ui-contract.test.mjs` covers desktop and mobile DOM contracts, year controls, shared state and responsive CSS. Browser Settings and SPA acceptance remain independent behavioral checks.
+
+## Recurring reload synchronization
+
+Navigation completion is not authenticated budget readiness. After reload, await `expectAuthenticatedBudget(page)` before reading budget state, then poll the actual expected persisted data rather than accepting missing years or increasing timeouts. The desktop quarterly and mobile monthly recurring tests deliberately hold the next mocked cloud-year discovery across a real reload, verify that the authenticated gate stays closed and budget state is empty, explicitly release the read, and assert exact saved occurrences, calendar dates, amounts, identities and no duplicates. Desktop also verifies disabling preserves entries; mobile verifies both responsive views after reload. The mock is opt-in and isolated to the test page. These tests do not replace credentialed release acceptance (#55); account concurrency (#60) remains separate.
+
+Targeted repeat command after building staging: `npx playwright test -g 'desktop recurring rule dates are saved|mobile automatic recurring backfill persists' --repeat-each=20 --retries=0` (40 executions, two distinct projects). Follow with the full regression suite. Record actual results and do not conceal failures with retries.

@@ -1,4 +1,4 @@
-import { mockSignedInBudget, expectAuthenticatedBudget } from './auth-fixture.js';
+import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
 import { readFileSync } from 'node:fs';
@@ -189,26 +189,42 @@ test('desktop Settings omits years while direct budget year selection remains av
 });
 
 test('desktop recurring rule dates are saved and automatically backfilled without duplicates', async ({ page }) => {
+  const year = await page.locator('#activeYearSelect').inputValue();
+  const name = 'Quarterly Internet';
+  const distribution = [1,0,0,1,0,0,1,0,0,1,0,0];
+  const startDate = year + '-01-10', endDate = year + '-12-31';
   await page.locator('#desktopRecurringButton').click();
   const form = page.locator('[data-recurring-form="desktop"]');
-  await form.locator('[data-rec-field="name"]').fill('Quarterly Internet');
+  await form.locator('[data-rec-field="name"]').fill(name);
   await form.locator('[data-rec-field="amount"]').fill('80');
-  await form.locator('[data-rec-field="startDate"]').fill('2026-01-10');
-  await form.locator('[data-rec-field="endDate"]').fill('2026-12-31');
+  await form.locator('[data-rec-field="startDate"]').fill(startDate);
+  await form.locator('[data-rec-field="endDate"]').fill(endDate);
   await form.locator('[data-rec-field="frequency"]').selectOption('quarterly');
-  await page.getByRole('button', { name: 'Add rule' }).first().click();
-  await expect(page.locator('#desktopRulesList')).toContainText('Quarterly Internet');
-  await expect(page.locator('#desktopRulesList')).toContainText('2026-01-10');
-  await expect.poll(() => page.evaluate(() => db['2026'].months.map(m =>
-    m.fixed.filter(x => x.name === 'Quarterly Internet').length)))
-    .toEqual([1,0,0,1,0,0,1,0,0,1,0,0]);
-  const count = await page.evaluate(() => db['2026'].months.flatMap(m => m.fixed).filter(x => x.name === 'Quarterly Internet').length);
-  await page.reload();
-  expect(await page.evaluate(() => db['2026'].months.flatMap(m => m.fixed).filter(x => x.name === 'Quarterly Internet').length)).toBe(count);
+  await page.locator('#recurringDesktopView').getByRole('button', { name: 'Add rule' }).click();
+  const list = page.locator('#desktopRulesList');
+  await expect(list).toContainText(name);
+  await expect(list).toContainText(startDate);
+  await expect(list).toContainText(endDate);
+  await expect(list).toContainText('Quarterly');
+  await expect.poll(async () => (await recurringSnapshot(page, year, name))?.map(month => month.length)).toEqual(distribution);
+  const original = await recurringSnapshot(page, year, name);
+  const entries = original.flat();
+  expect(entries).toHaveLength(4);
+  expect(entries.map(entry => [entry.amount, entry.dueDay])).toEqual(Array.from({length: 4}, () => [80, 10]));
+  expect(new Set(entries.map(entry => entry.occurrenceId)).size).toBe(4);
+  expect(entries.map(entry => JSON.parse(entry.occurrenceId)[1])).toEqual(['01','04','07','10'].map(month => year + '-' + month + '-10'));
+  await expect.poll(() => recurringSnapshot(page, year, name, true)).toEqual(original);
+  await reloadWithHeldBudgetDiscovery(page);
+  await expect.poll(() => recurringSnapshot(page, year, name)).toEqual(original);
   await page.locator('#desktopRecurringButton').click();
-  await page.locator('#desktopRulesList button').filter({ hasText: 'Disable' }).click();
-  await expect(page.locator('#desktopRulesList')).toContainText('Disabled');
-  expect(await page.evaluate(() => db['2026'].months.flatMap(m => m.fixed).filter(x => x.name === 'Quarterly Internet').length)).toBe(count);
+  await expect(list).toContainText(startDate);
+  await expect(list).toContainText(endDate);
+  await expect(list).toContainText('Quarterly');
+  await list.getByRole('button', { name: /^Disable from/ }).click();
+  await expect(list).toContainText('Disabled');
+  await expect(list.getByRole('button', { name: /^Enable from/ })).toBeVisible();
+  await expect.poll(() => recurringSnapshot(page, year, name)).toEqual(original);
+  await expect.poll(() => recurringSnapshot(page, year, name, true)).toEqual(original);
 });
 test('legacy rule definitions are retired while existing budget entries remain intact', async ({ page }) => {
   await page.evaluate(async () => {

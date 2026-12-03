@@ -221,3 +221,5 @@
 - Consolidate real Git resolver fixtures, suppress raw authenticated assertion details in favor of fixed diagnostic codes, align desktop/mobile integration naming and document residual workflow trust boundaries.
 
 - Correct automatic reusable live integration by explicitly mapping the five required environment secret names and declaring them required; retain main-only protected execution, manual dispatch and exact credential-scope regression checks.
+
+- Strengthen recurring-rule reload regression coverage after hosted probe #106: wait for authenticated hydration, explicitly hold/release mock cloud discovery on desktop and mobile, verify full calendar dates and exact saved occurrences, and preserve disable-rule entries. No application behavior changed; related to #55.
