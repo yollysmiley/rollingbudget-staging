@@ -217,3 +217,5 @@
 - Reconcile the authoritative staging CI contract, browser, backup, live integration and rollout guidance with the consolidated workflows; preserve historical changelog and Git history. Hosted reduced-mode and protected runtime verification remain rollout requirements.
 
 - Document the approved single-maintainer staging environment policy: independent environment reviewers are optional while there is one maintainer; preserve automated gates, explicit main-only restrictions, credential isolation and manual backup authorization. No workflow or repository settings changed.
+
+- Consolidate real Git resolver fixtures, suppress raw authenticated assertion details in favor of fixed diagnostic codes, align desktop/mobile integration naming and document residual workflow trust boundaries.

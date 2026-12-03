@@ -140,7 +140,7 @@ test('protected integration guard and credential scope cannot drift silently', (
   assert.deepEqual(credentialed.map(step => step.split('\n')[0]), [
     'name: Test real authentication and current-table ownership policies',
     'name: Test credentialed B3 account references and owner isolation',
-    'name: Run authenticated desktop acceptance',
+    'name: Run authenticated desktop and mobile acceptance',
   ]);
   for (const step of credentialed) {
     assert.match(step, /\n        env:\n/);

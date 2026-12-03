@@ -49,7 +49,7 @@ jobs:
           STAGING_TEST_A_PASSWORD: ${{ secrets.STAGING_TEST_A_PASSWORD }}
           STAGING_TEST_B_EMAIL: ${{ secrets.STAGING_TEST_B_EMAIL }}
           STAGING_TEST_B_PASSWORD: ${{ secrets.STAGING_TEST_B_PASSWORD }}
-      - name: Run authenticated desktop acceptance
+      - name: Run authenticated desktop and mobile acceptance
         run: npx playwright test --config=playwright.live.config.js
         env:
           STAGING_PUBLISHABLE_KEY: ${{ secrets.STAGING_PUBLISHABLE_KEY }}

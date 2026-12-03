@@ -9,13 +9,12 @@ const TESTS = new Set([
 ]);
 const STATUSES = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
 
-function safeError(message) {
-  return String(message || 'No assertion detail available')
-    .replace(/Bearer\s+[^\s]+/gi, 'Bearer [redacted]')
-    .replace(/sb_(?:publishable|secret)_[A-Za-z0-9_-]+/g, '[redacted key]')
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted email]')
-    .slice(0, 800);
-}
+// Never serialize error messages, stacks or received values from credentialed tests.
+const DIAGNOSTICS = Object.freeze({
+  failed: 'TEST_FAILED',
+  timedOut: 'TEST_TIMEOUT',
+  interrupted: 'TEST_INTERRUPTED'
+});
 
 module.exports = class SafeReporter {
   onTestEnd(test, result) {
@@ -23,8 +22,8 @@ module.exports = class SafeReporter {
     const title = TESTS.has(test.title) ? test.title : '[unlisted test]';
     console.log(status + ' ' + title);
     if (result.status !== 'passed' && result.status !== 'skipped') {
-      const error = result.errors?.[0];
-      console.log('ASSERTION ' + safeError(error?.message));
+      const code = Object.hasOwn(DIAGNOSTICS, result.status) ? DIAGNOSTICS[result.status] : 'UNKNOWN_STATUS';
+      console.log('DIAGNOSTIC ' + code + '; sensitive details suppressed.');
     }
   }
   onStdOut() {}

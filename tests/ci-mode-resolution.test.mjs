@@ -1,9 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
 import { resolveCiMode, parseRawDiff } from '../scripts/resolve-ci-mode.mjs';
 const base='a'.repeat(40), head='b'.repeat(40), merge='c'.repeat(40);
 const doc=':100644 100644 abc def M\0README.md\0';
@@ -40,47 +36,4 @@ test('impact modes reject unsafe records and non-PR events',()=>{
     for(const diff of [raw+raw,raw.replace('100644 100644','100644 100755'),raw.replace(' M',' A'),raw+doc]) assert.equal(resolveCiMode({...params,git:git(diff)}).mode,'full');
     for(const eventName of ['push','workflow_dispatch']) assert.equal(resolveCiMode({...params,eventName,git:git(raw)}).mode,'full');
   }
-});
-
-test('real Git merge fixtures exercise immutable classification', () => {
-  const root = mkdtempSync(join(tmpdir(), 'ci-resolver-'));
-  try {
-    const run = args => execFileSync('git', ['-C', root, ...args], {encoding:'utf8', stdio:['ignore','pipe','pipe']});
-    const put = (path, value) => {
-      mkdirSync(dirname(join(root,path)), {recursive:true});
-      writeFileSync(join(root,path), value);
-    };
-    run(['init','-b','main']);
-    run(['config','user.name','CI fixture']);
-    run(['config','user.email','fixture@example.invalid']);
-    run(['config','commit.gpgsign','false']);
-    run(['config','core.filemode','true']);
-    const paths = ['README.md','styles/brand.css','scripts/export-staging-backup.sh','app.js'];
-    for (const path of paths) put(path,'original\n');
-    run(['add','.']); run(['commit','-m','base']);
-    const base = run(['rev-parse','HEAD']).trim();
-    const cases = [
-      ['docs','lightweight',()=>put('README.md','updated\n')],
-      ['css','presentation',()=>put('styles/brand.css','updated\n')],
-      ['backup','backup',()=>put('scripts/export-staging-backup.sh','updated\n')],
-      ['app','full',()=>put('app.js','updated\n')],
-      ['mixed','full',()=>{put('README.md','updated\n');put('styles/brand.css','updated\n');}],
-      ['added','full',()=>put('docs/new.md','new\n')],
-      ['deleted','full',()=>rmSync(join(root,'README.md'))],
-      ['renamed','full',()=>run(['mv','README.md','renamed.md'])],
-      ['mode','full',()=>chmodSync(join(root,'README.md'),0o755)],
-    ];
-    for (const [name, expected, change] of cases) {
-      run(['checkout','-b','fixture-'+name,base]);
-      change(); run(['add','-A']); run(['commit','-m',name]);
-      const head = run(['rev-parse','HEAD']).trim();
-      run(['checkout','--detach',base]);
-      run(['merge','--no-ff','--no-edit',head]);
-      const merge = run(['rev-parse','HEAD']).trim();
-      run(['checkout','--detach',base]);
-      const input = {eventName:'pull_request',base,head,merge,git:run};
-      assert.equal(resolveCiMode(input).mode,expected,name);
-      assert.equal(resolveCiMode({...input,merge:head}).mode,'full',name+' invalid merge');
-    }
-  } finally { rmSync(root,{recursive:true,force:true}); }
 });

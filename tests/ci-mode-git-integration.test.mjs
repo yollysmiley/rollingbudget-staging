@@ -41,9 +41,15 @@ for (const [name, change, expected] of [
   ['addition', ({write})=>write('docs/new.md'), 'full'],
   ['deletion', ({cwd})=>rmSync(join(cwd,paths[0])), 'full'],
   ['rename', ({cwd})=>renameSync(join(cwd,paths[0]),join(cwd,'renamed.md')), 'full'],
+  ['single CSS modification', ({write})=>write(paths[1]), 'presentation'],
+  ['documentation permission', ({cwd})=>chmodSync(join(cwd,paths[0]),0o755), 'full'],
   ['permission', ({cwd})=>chmodSync(join(cwd,paths[4]),0o755), 'full'],
   ['symlink', ({cwd})=>{rmSync(join(cwd,paths[0]));symlinkSync(paths[5],join(cwd,paths[0]));}, 'full'],
-]) test('real Git: '+name, t=>assert.equal(resolveCiMode(fixture(t,change)).mode,expected));
+]) test('real Git: '+name, t=>{
+  const input = fixture(t,change);
+  assert.equal(resolveCiMode(input).mode,expected);
+  assert.equal(resolveCiMode({...input,merge:input.head}).mode,'full');
+});
 
 test('real Git: unexpected merge content fails closed', t=>assert.equal(resolveCiMode(fixture(t,({write})=>write(paths[0]),({write})=>write(paths[5]))).mode,'full'));
 test('real Git: wrong parents, checkout and non-PR events fail closed', t=>{

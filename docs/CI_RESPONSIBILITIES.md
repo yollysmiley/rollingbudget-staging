@@ -14,7 +14,7 @@ The standalone PostgreSQL, authenticated-test-validation and historical logout d
 
 ## Classification and required checks
 
-The intended required check names are `build` and `postgres-contracts`. Classification runs once, using the immutable PR base checkout with persisted credentials disabled. The trusted resolver validates exact base/head/merge revisions and merge parents, and requires agreement between the PR diff and base-to-merge diff. Only modifications to regular non-executable files on exact allowlists qualify. Missing trusted code, Git errors, invalid revisions, additions, deletions, renames, permission changes, duplicates, unknown and mixed categories default to full validation. Main pushes and manual dispatch always use full mode. Never execute a PR-supplied classifier to grant exemptions.
+The intended required check names are `build` and `postgres-contracts`. Classification runs once, using the immutable PR base checkout with persisted credentials disabled. The trusted resolver validates exact base/head/merge revisions and merge parents, and requires agreement between the PR diff and base-to-merge diff. Only modifications to regular non-executable files on exact allowlists qualify. Missing trusted code, Git errors, invalid revisions, additions, deletions, renames, permission changes, duplicates, unknown and mixed categories default to full validation. Main pushes and manual dispatch always use full mode. Never execute a PR-supplied classifier to grant exemptions. The invoking workflow is itself PR-controlled; trusted classification is not a complete boundary against malicious workflow edits. The maintainer must review workflow and classifier diffs before merge, and administrator branch-protection enforcement should be enabled.
 
 | Activity | Lightweight | Presentation | Backup | Full |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ Build and postgres-contracts run despite failed dependencies to report their gat
 
 ## Regression ownership and isolation
 
-- tests/ci-change-classification.test.mjs and tests/ci-impact-classification.test.mjs cover exact allowlists and malformed inputs; tests/ci-mode-resolution.test.mjs and tests/ci-mode-git-integration.test.mjs cover immutable diffs and real Git fixtures.
+- tests/ci-change-classification.test.mjs and tests/ci-impact-classification.test.mjs cover exact allowlists and malformed inputs; tests/ci-mode-resolution.test.mjs owns simulated resolver contracts; tests/ci-mode-git-integration.test.mjs owns all real Git fixtures.
 - tests/ci-required-gates.test.mjs executes the actual Bash gate bodies (30 build and 150 database combinations) and checks upstream bindings. tests/ci-workflows.test.mjs owns workflow structure, protected boundaries and database ordering; tests/ci-classification-workflow.test.mjs owns exemption wiring.
 - tests/live-preflight.test.mjs owns shared preflight execution; tests/live/current-ui-contract.test.mjs owns live UI compatibility. tests/settings-ui-contract.test.mjs owns desktop/mobile source contracts; browser Settings and SPA tests remain independent.
 - Full database validation uses disposable PostgreSQL 17 with authenticated TCP readiness, populated B3 upgrade, reset and B1 clean replay, B4 owner/recurring constraints, account deletion races and synthetic write-freeze ACL restoration.
@@ -69,3 +69,5 @@ Review impacted application and regression tests before committing. Update affec
 PR #98 initial audit at 7a9b73251008fa815bb06aaa13d9f82dba46af94: build run 45925778747 and PostgreSQL run 45925778822 passed; observed job times approximately 159 and 23.5 seconds. These are historical observations, not performance guarantees. The old API-pagination classifier design was replaced by immutable Git diffs. The earlier Phase 3D local outcome-count claim was not independently evidenced; do not treat it as validation. Historical phase-by-phase notes remain in the parent revision of this documentation and CHANGELOG.md.
 
 The latest verified pre-documentation candidate 1a1e4bd86df02cc4d95e6c7f6cf467316b81331f passed full hosted run 46988616600, including classification, Node tests, synthetic recovery, desktop/mobile and PostgreSQL contracts. Deploy and protected integration were intentionally skipped. Hosted reduced modes and protected main runtime remain unverified. Local executable tests for that increment were not run under the approved exception.
+
+The live safe reporter emits only approved scenario titles, statuses and fixed diagnostic codes; raw assertion messages, stacks and values are not read or printed. This does not guarantee suppression of all runner or application output.

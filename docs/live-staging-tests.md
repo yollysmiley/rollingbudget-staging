@@ -34,13 +34,13 @@ Phase 5D.4A adds desktop/mobile recurring-manager logout with an unsaved private
 
 The historical logout-diagnostics workflow is retired. Use the existing protected live integration on staging main for the current logout scenarios. Successful protected execution is required before production promotion. Do not enable sensitive captures or upload raw diagnostic output.
 
-The safe reporter recognizes all seven current authenticated browser scenarios by explicit title allowlist. It suppresses raw stdout/stderr and infrastructure details, redacts known credential patterns and bounds assertion messages. Redaction is not a guarantee against arbitrary sensitive text; never include credentials or user data in assertions.
+The safe reporter recognizes all seven current authenticated browser scenarios by explicit title allowlist. It suppresses raw stdout/stderr and infrastructure details and emits fixed diagnostic codes for failed, timed-out, interrupted or unknown results. Raw assertion messages, stacks and received values are not printed. Never include credentials or user data in assertions; other runner output is not guaranteed safe.
 
 
 ## Secure failure investigation
 
 1. Record the exact candidate SHA, workflow run ID, attempt, failing job and safe test title/status. Confirm that the run targets staging main and the protected environment, not production or a PR branch.
-2. Distinguish setup or preflight failures, authentication/RLS failures, browser assertions and cleanup failures. Review the safe reporter's bounded assertion output privately; do not copy raw logs into public issues or chat. Pattern redaction is limited and does not sanitize arbitrary data.
+2. Distinguish setup or preflight failures, authentication/RLS failures, browser assertions and cleanup failures. Use the approved scenario title, status and fixed diagnostic code to locate the failing test in source; reproduce with synthetic data. Do not copy raw logs into public issues or chat. Other runner output may contain sensitive data.
 3. Reproduce syntax/discovery failures with `npm run test:live-preflight` and synthetic unit failures with `node --test tests/live/*.test.mjs` in a complete checkout. Use ordinary credential-free desktop/mobile browser tests for UI reproduction. Do not enable live traces, screenshots, video, raw reporters, auth-state exports or artifact uploads.
 4. For a real authentication or isolation failure, inspect the current staging code and protected environment configuration. Keep credentials scoped to the existing integration steps. Do not bypass RLS, use a service-role key, change production, or run credentialed tests on an untrusted branch.
 5. Before rerunning, confirm fixture cleanup and that no other protected integration is active. Dispatch only the reviewed main revision through the protected workflow. Record the actual candidate SHA and result; a skipped job or PR discovery is not runtime evidence.
