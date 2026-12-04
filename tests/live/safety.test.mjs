@@ -105,3 +105,77 @@ test('cleanup continues independent verified steps but blocks dependent account 
   assert.deepEqual(await cleanupFixtureSteps([{ code: 'RULE_CLEANUP', run: async () => { throw Error('private'); } }], async () => assert.fail('blocked')),
     ['RULE_CLEANUP', 'ACCOUNT_CLEANUP_BLOCKED']);
 });
+
+test('release owner preflight is read-only, fail-closed and identifies each nonempty catalog', async () => {
+  const { checkEmptyReleaseOwner, RELEASE_PREFLIGHT } = await import('./safety.mjs');
+  const expected = [
+    ['budget_ui_years', 'FIXTURE_YEARS_NOT_EMPTY'],
+    ['budget_accounts', 'FIXTURE_ACCOUNTS_NOT_EMPTY'],
+    ['budget_recurring_rules', 'FIXTURE_RULES_NOT_EMPTY'],
+    ['budget_expense_categories', 'FIXTURE_CATEGORIES_NOT_EMPTY']
+  ];
+  assert.deepEqual(RELEASE_PREFLIGHT, expected);
+  for (const [index, [blocked, code]] of expected.entries()) {
+    const reads = [], failures = [];
+    await assert.rejects(checkEmptyReleaseOwner(async table => {
+      reads.push(table);
+      return table === blocked ? [{ private: 'never report this' }] : [];
+    }, value => failures.push(value)), /must be empty/);
+    assert.deepEqual(reads, expected.slice(0, index + 1).map(([table]) => table));
+    assert.deepEqual(failures, [code]);
+  }
+  const reads = [], failures = [];
+  await checkEmptyReleaseOwner(async table => { reads.push(table); return []; }, code => failures.push(code));
+  assert.deepEqual(reads, expected.map(([table]) => table));
+  assert.deepEqual(failures, []);
+});
+
+test('release preflight refuses failed or malformed reads without leaking response details', async () => {
+  const { checkEmptyReleaseOwner } = await import('./safety.mjs');
+  for (const read of [async () => { throw Error('private secret'); }, async () => null, async () => ({ length: 0 })]) {
+    const failures = [];
+    await assert.rejects(checkEmptyReleaseOwner(read, code => failures.push(code)), error => !error.message.includes('private'));
+    assert.deepEqual(failures, ['FIXTURE_PREFLIGHT_FAILED']);
+  }
+});
+
+test('reserved year distinguishes occupied records from malformed or failed reads', async () => {
+  const { checkEmptyFixtureRead } = await import('./safety.mjs');
+  for (const [read, expected] of [
+    [async () => [{ private: 'synthetic' }], 'FIXTURE_YEARS_NOT_EMPTY'],
+    [async () => null, 'FIXTURE_PREFLIGHT_FAILED'],
+    [async () => { throw Error('synthetic private'); }, 'FIXTURE_PREFLIGHT_FAILED']
+  ]) {
+    const codes = [];
+    await assert.rejects(checkEmptyFixtureRead(read, 'FIXTURE_YEARS_NOT_EMPTY', code => codes.push(code)));
+    assert.deepEqual(codes, [expected]);
+  }
+  await checkEmptyFixtureRead(async () => [], 'FIXTURE_YEARS_NOT_EMPTY', () => assert.fail('unexpected failure'));
+});
+
+test('release context records setup, body and cleanup failures without masking primary failure', async () => {
+  const { withReleaseContext } = await import('./safety.mjs');
+  for (const [createFails, bodyFails, closeFails, expected, message] of [
+    [true, false, false, ['FIXTURE_SETUP_FAILED'], 'Release acceptance stage failed'],
+    [false, true, false, ['RECURRING_PERSISTENCE_FAILED'], 'Release acceptance stage failed'],
+    [false, false, true, ['FIXTURE_CLEANUP_FAILED'], 'Release browser context cleanup failed'],
+    [false, true, true, ['RECURRING_PERSISTENCE_FAILED', 'FIXTURE_CLEANUP_FAILED'], 'Release acceptance stage failed'],
+    [false, false, false, [], null]
+  ]) {
+    const codes = [], calls = [];
+    let stage = 'FIXTURE_SETUP_FAILED';
+    const run = () => withReleaseContext(async () => {
+      calls.push('create');
+      if (createFails) throw Error('private setup');
+      return { close: async () => { calls.push('close'); if (closeFails) throw Error('private close'); } };
+    }, async () => {
+      calls.push('body');
+      stage = 'RECURRING_PERSISTENCE_FAILED';
+      if (bodyFails) throw Error('private body');
+    }, () => stage, code => codes.push(code));
+    if (message) await assert.rejects(run, { message });
+    else await run();
+    assert.deepEqual(codes, expected);
+    assert.deepEqual(calls, createFails ? ['create'] : ['create', 'body', 'close']);
+  }
+});
