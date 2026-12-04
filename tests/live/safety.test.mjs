@@ -179,3 +179,54 @@ test('release context records setup, body and cleanup failures without masking p
     assert.deepEqual(calls, createFails ? ['create'] : ['create', 'body', 'close']);
   }
 });
+
+test('release credentials are mandatory only for release scenarios and never fall back to A/B', async () => {
+  const { credentialForRole } = await import('./safety.mjs');
+  const env = { STAGING_PUBLISHABLE_KEY: 'sb_publishable_fixture',
+    STAGING_TEST_A_EMAIL: 'a@example.invalid', STAGING_TEST_A_PASSWORD: 'a',
+    STAGING_TEST_B_EMAIL: 'b@example.invalid', STAGING_TEST_B_PASSWORD: 'b',
+    STAGING_TEST_C_EMAIL: 'c@example.invalid', STAGING_TEST_C_PASSWORD: 'c' };
+  assert.equal(requiredSettings(env).STAGING_TEST_C_EMAIL, undefined);
+  for (const missing of ['STAGING_TEST_C_EMAIL', 'STAGING_TEST_C_PASSWORD']) {
+    assert.throws(() => requiredSettings({ ...env, [missing]: '' }, true), /Missing/);
+  }
+  assert.deepEqual(credentialForRole(requiredSettings(env, true), 'C'), { email: 'c@example.invalid', password: 'c' });
+  assert.throws(() => credentialForRole(requiredSettings(env), 'C'), /Missing/);
+  assert.throws(() => credentialForRole(env, 'D'), /Unknown/);
+});
+
+test('all nine scenarios select explicit fixture roles and unknown scenarios fail closed', async () => {
+  const { fixtureRoles } = await import('./safety.mjs');
+  const { readFileSync } = await import('node:fs');
+  const spec = readFileSync(new URL('./authenticated.spec.js', import.meta.url), 'utf8');
+  const titles = [...spec.matchAll(/\btest\('([^']+)', async/g)].map(match => match[1]);
+  const dynamic = spec.match(/for \(const view of \['desktop', 'mobile'\]\) \{\s*test\(view \+ '([^']+)'/);
+  assert.ok(dynamic);
+  titles.push(...['desktop', 'mobile'].map(view => view + dynamic[1]));
+  assert.equal(titles.length, 9);
+  for (const title of titles) {
+    const expected = title.includes('credentialed recurring dates') ? ['C'] :
+      title.startsWith('authenticated cloud save') ? ['A'] : ['A', 'B'];
+    assert.deepEqual(fixtureRoles(title), expected);
+  }
+  assert.throws(() => fixtureRoles('unknown'), /Unknown/);
+});
+
+test('actual authenticated owner IDs must be distinct across A, B and C', async () => {
+  const { assertDistinctFixtureOwners } = await import('./safety.mjs');
+  const sessions = (...ids) => new Map(ids.map((id, i) => [['A','B','C'][i], { user: { id } }]));
+  assert.doesNotThrow(() => assertDistinctFixtureOwners(sessions('a','b','c')));
+  for (const ids of [['a','a','c'], ['a','b','a'], ['a','b','b'], ['a','b',''], []]) {
+    assert.throws(() => assertDistinctFixtureOwners(sessions(...ids)), /distinct/);
+  }
+});
+
+test('cleanup requires selected session, completed preflight and attempted writes', async () => {
+  const { mayCleanupFixture } = await import('./safety.mjs');
+  const a = {user:{id:'a'}}, c = {user:{id:'c'}};
+  assert.equal(mayCleanupFixture(c,[c],new Set(['c']),new Set(['c'])),true);
+  assert.equal(mayCleanupFixture(a,[c],new Set(['a','c']),new Set(['a','c'])),false);
+  assert.equal(mayCleanupFixture(c,[c],new Set(),new Set(['c'])),false);
+  assert.equal(mayCleanupFixture(c,[c],new Set(['c']),new Set()),false);
+  assert.equal(mayCleanupFixture({...c},[c],new Set(['c']),new Set(['c'])),false);
+});

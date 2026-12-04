@@ -1,6 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps, checkEmptyReleaseOwner, checkEmptyFixtureRead, withReleaseContext } from './safety.mjs';
+import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps, checkEmptyReleaseOwner, checkEmptyFixtureRead, withReleaseContext, fixtureRoles, assertDistinctFixtureOwners, credentialForRole, mayCleanupFixture } from './safety.mjs';
 
 const URL = 'https://phiscfwfuzeptetimdbo.supabase.co';
 const YEAR = new Date().getFullYear();
@@ -8,6 +8,9 @@ const RUN = randomUUID();
 const FIXTURE_ACCOUNT_ID = 'integration-' + RUN;
 let settings;
 let accounts = [];
+let sessionsByRole;
+let eligibleOwners;
+let fixtureWriteOwners;
 let uiLoggedOutOwners;
 let releaseFixtures;
 const recordFailure = code => test.info().annotations.push({ type: 'safe-live-stage', description: code });
@@ -65,6 +68,8 @@ function fixture(label) {
 }
 
 async function seed(account, label) {
+  if (!eligibleOwners.has(account.user.id)) throw new Error('Fixture owner not authorized for setup');
+  fixtureWriteOwners.add(account.user.id);
   const inserted = await api('/rest/v1/budget_accounts', account, 'POST', {
     id: FIXTURE_ACCOUNT_ID, user_id: account.user.id, name: 'Integration account ' + RUN, included: true
   });
@@ -132,8 +137,7 @@ async function cleanup(account, letter) {
       method: 'POST',
       headers: { apikey: settings.STAGING_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        email: settings['STAGING_TEST_' + letter + '_EMAIL'],
-        password: settings['STAGING_TEST_' + letter + '_PASSWORD']
+        ...credentialForRole(settings, letter)
       }),
       signal: AbortSignal.timeout(20000)
     });
@@ -194,26 +198,32 @@ async function cleanup(account, letter) {
       expect(await api(accountPath, owner)).toHaveLength(0);
     });
     if (failures.length) throw new Error('Fixture cleanup incomplete: ' + failures.join(', '));
+    if (letter === 'C') {
+      await checkEmptyReleaseOwner(table => api('/rest/v1/' + table +
+        '?select=user_id&user_id=eq.' + encodeURIComponent(owner.user.id), owner), recordFailure);
+    }
   } finally {
     const result = await request('/auth/v1/logout?scope=local', owner, 'POST');
     if (!logoutAccepted(result.status, result.data)) throw new Error('Cleanup session logout failed');
   }
 }
 
-test.beforeEach(async () => {
+test.beforeEach(async ({}, info) => {
   accounts = [];
+  sessionsByRole = new Map();
+  eligibleOwners = new Set();
+  fixtureWriteOwners = new Set();
   uiLoggedOutOwners = new Set();
   releaseFixtures = new Map();
   try {
-    settings = requiredSettings(process.env);
-    for (const letter of ['A', 'B']) {
+    const roles = fixtureRoles(info.title);
+    settings = requiredSettings(process.env, roles.includes('C'));
+    // A/B are identity witnesses only during release tests.
+    for (const role of roles.includes('C') ? ['A', 'B', 'C'] : roles) {
       const result = await fetch(URL + '/auth/v1/token?grant_type=password', {
         method: 'POST',
         headers: { apikey: settings.STAGING_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: settings['STAGING_TEST_' + letter + '_EMAIL'],
-          password: settings['STAGING_TEST_' + letter + '_PASSWORD']
-        }),
+        body: JSON.stringify(credentialForRole(settings, role)),
         signal: AbortSignal.timeout(20000)
       });
       if (!result.ok) throw new Error('Staging test account sign-in failed');
@@ -221,9 +231,10 @@ test.beforeEach(async () => {
       if (!session.user?.id || !session.access_token || !session.refresh_token) {
         throw new Error('Invalid staging test session');
       }
-      accounts.push(session);
+      sessionsByRole.set(role, session);
     }
-    expect(accounts[0].user.id).not.toBe(accounts[1].user.id);
+    assertDistinctFixtureOwners(sessionsByRole);
+    accounts = roles.map(role => sessionsByRole.get(role));
   } catch {
     recordFailure('FIXTURE_AUTH_FAILED');
     throw new Error('Dedicated fixture authentication failed');
@@ -231,18 +242,21 @@ test.beforeEach(async () => {
   for (const account of accounts) {
     await checkEmptyFixtureRead(() => rows(account), 'FIXTURE_YEARS_NOT_EMPTY', recordFailure);
   }
+  for (const account of accounts) eligibleOwners.add(account.user.id);
 });
 
 test.afterEach(async () => {
   const failures = [];
-  for (const [index, account] of accounts.entries()) {
-    try { await cleanup(account, index === 0 ? 'A' : 'B'); }
-    catch { failures.push('fixture cleanup for account ' + index); }
+  for (const [role, account] of sessionsByRole.entries()) {
+    if (mayCleanupFixture(account, accounts, eligibleOwners, fixtureWriteOwners)) {
+      try { await cleanup(account, role); }
+      catch { failures.push('fixture cleanup'); }
+    }
     if (shouldLogoutOriginalSession(uiLoggedOutOwners, account.user.id)) {
       try {
         const result = await request('/auth/v1/logout?scope=local', account, 'POST');
-        if (!logoutAccepted(result.status, result.data)) failures.push('original session logout for account ' + index + ' (HTTP ' + result.status + ')');
-      } catch { failures.push('original session logout for account ' + index); }
+        if (!logoutAccepted(result.status, result.data)) failures.push('original session logout');
+      } catch { failures.push('original session logout'); }
     }
   }
   if (failures.length) {
@@ -460,7 +474,11 @@ async function seedReleaseYears(account, year, next, name) {
   await checkEmptyReleaseOwner(table => api('/rest/v1/' + table +
     '?select=user_id&user_id=eq.' + encodeURIComponent(account.user.id), account), recordFailure);
   const scope = { years: [year, next], name, id: null };
+  if (!eligibleOwners.has(account.user.id) || account !== sessionsByRole.get('C')) {
+    throw new Error('Release fixture owner not authorized');
+  }
   releaseFixtures.set(account.user.id, scope);
+  fixtureWriteOwners.add(account.user.id);
   try {
     const inserted = await api('/rest/v1/budget_accounts', account, 'POST', {
       id: FIXTURE_ACCOUNT_ID, user_id: account.user.id, name: 'Integration account ' + RUN, included: true
@@ -503,7 +521,7 @@ async function checkReleaseOccurrences(page, account, year, name, expected) {
 }
 
 async function releasePersistence(browser, view) {
-  const account = accounts[0], year = YEAR, next = year + 1;
+  const account = sessionsByRole.get('C'), year = YEAR, next = year + 1;
   const name = 'Release recurring ' + RUN + ' ' + view;
   const start = year + '-01-10', end = year + '-12-31';
   const scope = await seedReleaseYears(account, year, next, name);

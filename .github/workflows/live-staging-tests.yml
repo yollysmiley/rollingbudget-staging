@@ -12,6 +12,10 @@ on:
         required: true
       STAGING_TEST_B_PASSWORD:
         required: true
+      STAGING_TEST_C_EMAIL:
+        required: true
+      STAGING_TEST_C_PASSWORD:
+        required: true
   workflow_dispatch:
 permissions:
   contents: read
@@ -68,6 +72,8 @@ jobs:
           STAGING_TEST_A_PASSWORD: ${{ secrets.STAGING_TEST_A_PASSWORD }}
           STAGING_TEST_B_EMAIL: ${{ secrets.STAGING_TEST_B_EMAIL }}
           STAGING_TEST_B_PASSWORD: ${{ secrets.STAGING_TEST_B_PASSWORD }}
+          STAGING_TEST_C_EMAIL: ${{ secrets.STAGING_TEST_C_EMAIL }}
+          STAGING_TEST_C_PASSWORD: ${{ secrets.STAGING_TEST_C_PASSWORD }}
       - name: Remove sensitive temporary browser outputs
         if: always()
         run: rm -rf test-results playwright-report playwright/.auth

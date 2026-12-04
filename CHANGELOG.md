@@ -231,3 +231,5 @@
 - Add fail-closed release fixture preflight and allowlisted protected browser failure-stage diagnostics for #55; retain all nine acceptance scenarios and sensitive-output suppression. Document dedicated empty-owner provisioning and unresolved runtime verification. No application, schema, secret or workflow changes.
 
 - Verify safe live-stage annotation delivery through real credential-free Playwright lifecycle failures; complete release context failure boundaries and distinguish occupied reserved years. Preserve all protected acceptance assertions and fail-closed cleanup. No workflow or application changes.
+
+- Isolate the two protected release acceptance scenarios on dedicated staging user C for #55, preserve A/B and existing assertions, verify distinct authenticated owner identities, enforce empty baseline before and after run-owned cleanup, and scope C secrets to the protected browser step. Update workflow contracts, safety regressions and provisioning documentation; no application or database changes.

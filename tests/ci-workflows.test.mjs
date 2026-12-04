@@ -147,6 +147,8 @@ test('protected integration guard and credential scope cannot drift silently', (
     assert.deepEqual([...step.matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]), [
       'STAGING_PUBLISHABLE_KEY', 'STAGING_TEST_A_EMAIL', 'STAGING_TEST_A_PASSWORD',
       'STAGING_TEST_B_EMAIL', 'STAGING_TEST_B_PASSWORD',
+      ...(step.startsWith('name: Run authenticated desktop and mobile acceptance') ?
+        ['STAGING_TEST_C_EMAIL', 'STAGING_TEST_C_PASSWORD'] : []),
     ]);
   }
 });
@@ -187,10 +189,10 @@ test('Pages deployment requires both successful same-run validation gates and ma
   assert.doesNotMatch(deploy, /always\(\)|continue-on-error|secrets\./);
 });
 
-test('reusable integration forwards only the five required environment secret names', () => {
+test('reusable integration forwards only the seven required environment secret names', () => {
   const ci = workflow('build-staging.yml');
   const caller = ci.split('\n  live-integration:\n')[1];
-  const names = ["STAGING_PUBLISHABLE_KEY","STAGING_TEST_A_EMAIL","STAGING_TEST_A_PASSWORD","STAGING_TEST_B_EMAIL","STAGING_TEST_B_PASSWORD"];
+  const names = ["STAGING_PUBLISHABLE_KEY","STAGING_TEST_A_EMAIL","STAGING_TEST_A_PASSWORD","STAGING_TEST_B_EMAIL","STAGING_TEST_B_PASSWORD","STAGING_TEST_C_EMAIL","STAGING_TEST_C_PASSWORD"];
   const expected = names.map(name => '      ' + name + ': $' + '{{ secrets.' + name + ' }}');
   assert.equal(caller.trimEnd(), [
     '    needs: [build, postgres-contracts]',
@@ -204,4 +206,18 @@ test('reusable integration forwards only the five required environment secret na
   assert.doesNotMatch(ci, /secrets: inherit/);
   assert.doesNotMatch(caller, /environment:|runs-on:|steps:/);
   assert.match(liveWorkflow, /^    environment: staging-live-tests$/m);
+});
+
+test('release C secrets are step scoped and never exposed to PR validation', () => {
+  const ci = workflow('build-staging.yml');
+  const live = workflow('live-staging-tests.yml');
+  assert.doesNotMatch(ci.split('\n  live-integration:\n')[0], /STAGING_TEST_C_/);
+  const job = live.split('\n  integration:\n')[1];
+  assert.doesNotMatch(job.split('\n    steps:\n')[0], /STAGING_TEST_C_/);
+  const steps = job.split('\n      - ');
+  assert.equal(steps.filter(step => /STAGING_TEST_C_/.test(step)).length, 1);
+  const browser = steps.find(step => step.startsWith('name: Run authenticated desktop and mobile acceptance'));
+  for (const name of ['STAGING_TEST_C_EMAIL','STAGING_TEST_C_PASSWORD']) {
+    assert.ok(browser.includes(name + ': $' + '{{ secrets.' + name + ' }}'));
+  }
 });
