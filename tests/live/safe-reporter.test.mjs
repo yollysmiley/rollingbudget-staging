@@ -68,3 +68,34 @@ test('passed and skipped tests do not emit assertion details', () => {
     for (const status of ['passed', 'skipped']) reporter.onTestEnd({ title: 'unknown' }, { status, errors: [{ message: 'private detail' }] });
   }), ['PASSED [unlisted test]', 'SKIPPED [unlisted test]']);
 });
+
+test('reporter emits only allowlisted exact stage annotations for recognized failed scenarios', () => {
+  const title = 'desktop credentialed recurring dates and January planning survive reload';
+  const annotations = [
+    { type: 'safe-live-stage', description: 'FIXTURE_ACCOUNTS_NOT_EMPTY' },
+    { type: 'safe-live-stage', description: 'FIXTURE_ACCOUNTS_NOT_EMPTY' },
+    { type: 'safe-live-stage', description: 'FIXTURE_CLEANUP_FAILED' },
+    { type: 'safe-live-stage', description: 'FIXTURE_SETUP_FAILED secret-token' },
+    { type: 'other', description: 'JANUARY_PROJECTION_FAILED' },
+    { type: 'safe-live-stage', description: 'private-budget' }
+  ];
+  const result = { status: 'failed', annotations, get errors() { throw Error('must not read errors'); } };
+  assert.deepEqual(capture(reporter => reporter.onTestEnd({ title }, result)), [
+    'FAILED ' + title, 'DIAGNOSTIC TEST_FAILED; sensitive details suppressed.',
+    'DIAGNOSTIC FIXTURE_ACCOUNTS_NOT_EMPTY; sensitive details suppressed.',
+    'DIAGNOSTIC FIXTURE_CLEANUP_FAILED; sensitive details suppressed.'
+  ]);
+  assert.deepEqual(capture(reporter => reporter.onTestEnd({ title: 'private title' }, result)), [
+    'FAILED [unlisted test]', 'DIAGNOSTIC TEST_FAILED; sensitive details suppressed.'
+  ]);
+  assert.deepEqual(capture(reporter => reporter.onTestEnd({ title }, { ...{ status: 'passed', annotations } })), ['PASSED ' + title]);
+});
+
+test('reporter recognizes every fixed failure stage without arbitrary output', () => {
+  const title = 'mobile credentialed recurring dates and January planning survive reload';
+  const stages = ["FIXTURE_AUTH_FAILED","FIXTURE_YEARS_NOT_EMPTY","FIXTURE_ACCOUNTS_NOT_EMPTY","FIXTURE_RULES_NOT_EMPTY","FIXTURE_CATEGORIES_NOT_EMPTY","FIXTURE_PREFLIGHT_FAILED","FIXTURE_SETUP_FAILED","RECURRING_PERSISTENCE_FAILED","JANUARY_PROJECTION_FAILED","ROUTE_RESTORATION_FAILED","FIXTURE_CLEANUP_FAILED"];
+  assert.deepEqual(capture(reporter => reporter.onTestEnd({ title }, {
+    status: 'failed', annotations: stages.map(description => ({ type: 'safe-live-stage', description }))
+  })), ['FAILED ' + title, 'DIAGNOSTIC TEST_FAILED; sensitive details suppressed.',
+    ...stages.map(stage => 'DIAGNOSTIC ' + stage + '; sensitive details suppressed.')]);
+});

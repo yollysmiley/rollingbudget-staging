@@ -10,6 +10,7 @@ const TESTS = new Set([
   "mobile credentialed recurring dates and January planning survive reload"
 ]);
 const STATUSES = new Set(['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
+const STAGES = new Set(["FIXTURE_AUTH_FAILED","FIXTURE_YEARS_NOT_EMPTY","FIXTURE_ACCOUNTS_NOT_EMPTY","FIXTURE_RULES_NOT_EMPTY","FIXTURE_CATEGORIES_NOT_EMPTY","FIXTURE_PREFLIGHT_FAILED","FIXTURE_SETUP_FAILED","RECURRING_PERSISTENCE_FAILED","JANUARY_PROJECTION_FAILED","ROUTE_RESTORATION_FAILED","FIXTURE_CLEANUP_FAILED"]);
 
 // Never serialize error messages, stacks or received values from credentialed tests.
 const DIAGNOSTICS = Object.freeze({
@@ -26,6 +27,14 @@ module.exports = class SafeReporter {
     if (result.status !== 'passed' && result.status !== 'skipped') {
       const code = Object.hasOwn(DIAGNOSTICS, result.status) ? DIAGNOSTICS[result.status] : 'UNKNOWN_STATUS';
       console.log('DIAGNOSTIC ' + code + '; sensitive details suppressed.');
+      // Result annotations are explicit test metadata, never raw assertion errors.
+      if (TESTS.has(test.title)) {
+        const annotations = Array.isArray(result.annotations) ? result.annotations : [];
+        const stages = new Set(annotations
+          .filter(item => item?.type === 'safe-live-stage' && STAGES.has(item.description))
+          .map(item => item.description));
+        for (const stage of stages) console.log('DIAGNOSTIC ' + stage + '; sensitive details suppressed.');
+      }
     }
   }
   onStdOut() {}

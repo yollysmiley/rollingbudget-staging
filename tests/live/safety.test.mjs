@@ -105,3 +105,36 @@ test('cleanup continues independent verified steps but blocks dependent account 
   assert.deepEqual(await cleanupFixtureSteps([{ code: 'RULE_CLEANUP', run: async () => { throw Error('private'); } }], async () => assert.fail('blocked')),
     ['RULE_CLEANUP', 'ACCOUNT_CLEANUP_BLOCKED']);
 });
+
+test('release owner preflight is read-only, fail-closed and identifies each nonempty catalog', async () => {
+  const { checkEmptyReleaseOwner, RELEASE_PREFLIGHT } = await import('./safety.mjs');
+  const expected = [
+    ['budget_ui_years', 'FIXTURE_YEARS_NOT_EMPTY'],
+    ['budget_accounts', 'FIXTURE_ACCOUNTS_NOT_EMPTY'],
+    ['budget_recurring_rules', 'FIXTURE_RULES_NOT_EMPTY'],
+    ['budget_expense_categories', 'FIXTURE_CATEGORIES_NOT_EMPTY']
+  ];
+  assert.deepEqual(RELEASE_PREFLIGHT, expected);
+  for (const [index, [blocked, code]] of expected.entries()) {
+    const reads = [], failures = [];
+    await assert.rejects(checkEmptyReleaseOwner(async table => {
+      reads.push(table);
+      return table === blocked ? [{ private: 'never report this' }] : [];
+    }, value => failures.push(value)), /must be empty/);
+    assert.deepEqual(reads, expected.slice(0, index + 1).map(([table]) => table));
+    assert.deepEqual(failures, [code]);
+  }
+  const reads = [], failures = [];
+  await checkEmptyReleaseOwner(async table => { reads.push(table); return []; }, code => failures.push(code));
+  assert.deepEqual(reads, expected.map(([table]) => table));
+  assert.deepEqual(failures, []);
+});
+
+test('release preflight refuses failed or malformed reads without leaking response details', async () => {
+  const { checkEmptyReleaseOwner } = await import('./safety.mjs');
+  for (const read of [async () => { throw Error('private secret'); }, async () => null, async () => ({ length: 0 })]) {
+    const failures = [];
+    await assert.rejects(checkEmptyReleaseOwner(read, code => failures.push(code)), error => !error.message.includes('private'));
+    assert.deepEqual(failures, ['FIXTURE_PREFLIGHT_FAILED']);
+  }
+});

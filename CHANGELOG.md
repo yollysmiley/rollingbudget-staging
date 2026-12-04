@@ -227,3 +227,5 @@
 - Extend protected staging browser acceptance for #55 with distinct desktop/mobile real recurring-date and future-year January projection persistence, exact owner/run-scoped cleanup, and safe reporter coverage. No workflow, application or schema changes; live validation remains main-only.
 
 - Harden live browser cleanup with independent verified fixture steps and dependency-safe account deletion, conditional revision/name predicates, dynamic calendar years and visible January balance assertions. Retain marked seeded future-year fixture for safe cleanup; document first-insert limitation. No application or credential-boundary changes.
+
+- Add fail-closed release fixture preflight and allowlisted protected browser failure-stage diagnostics for #55; retain all nine acceptance scenarios and sensitive-output suppression. Document dedicated empty-owner provisioning and unresolved runtime verification. No application, schema, secret or workflow changes.

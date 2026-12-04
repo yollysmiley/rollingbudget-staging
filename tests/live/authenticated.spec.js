@@ -1,6 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps } from './safety.mjs';
+import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps, checkEmptyReleaseOwner } from './safety.mjs';
 
 const URL = 'https://phiscfwfuzeptetimdbo.supabase.co';
 const YEAR = new Date().getFullYear();
@@ -10,6 +10,7 @@ let settings;
 let accounts = [];
 let uiLoggedOutOwners;
 let releaseFixtures;
+const recordFailure = code => test.info().annotations.push({ type: 'safe-live-stage', description: code });
 
 async function request(path, session, method = 'GET', body) {
   const response = await fetch(URL + path, {
@@ -203,8 +204,9 @@ test.beforeEach(async () => {
   accounts = [];
   uiLoggedOutOwners = new Set();
   releaseFixtures = new Map();
-  settings = requiredSettings(process.env);
-  for (const letter of ['A', 'B']) {
+  try {
+    settings = requiredSettings(process.env);
+    for (const letter of ['A', 'B']) {
     const result = await fetch(URL + '/auth/v1/token?grant_type=password', {
       method: 'POST',
       headers: { apikey: settings.STAGING_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
@@ -221,9 +223,18 @@ test.beforeEach(async () => {
     }
     accounts.push(session);
   }
-  expect(accounts[0].user.id).not.toBe(accounts[1].user.id);
+    expect(accounts[0].user.id).not.toBe(accounts[1].user.id);
+  } catch {
+    recordFailure('FIXTURE_AUTH_FAILED');
+    throw new Error('Dedicated fixture authentication failed');
+  }
   for (const account of accounts) {
-    expect(await rows(account), 'Dedicated test year must be empty; no existing budget will be overwritten').toHaveLength(0);
+    try {
+      expect(await rows(account), 'Dedicated test year must be empty; no existing budget will be overwritten').toHaveLength(0);
+    } catch {
+      recordFailure('FIXTURE_PREFLIGHT_FAILED');
+      throw new Error('Reserved fixture year preflight failed');
+    }
   }
 });
 
@@ -239,7 +250,10 @@ test.afterEach(async () => {
       } catch { failures.push('original session logout for account ' + index); }
     }
   }
-  if (failures.length) throw new Error('Staging cleanup failed at: ' + failures.join('; '));
+  if (failures.length) {
+    recordFailure('FIXTURE_CLEANUP_FAILED');
+    throw new Error('Staging cleanup failed');
+  }
 });
 
 test('authenticated cloud save survives a fresh browser context', async ({ browser, context }) => {
@@ -448,18 +462,16 @@ function releaseRulePath(owner, name) {
 
 async function seedReleaseYears(account, year, next, name) {
   // Global rules can affect saved years: refuse any nonempty dedicated owner.
-  for (const table of ['budget_ui_years', 'budget_accounts', 'budget_recurring_rules', 'budget_expense_categories']) {
-    const existing = await api('/rest/v1/' + table + '?select=user_id&user_id=eq.' +
-      encodeURIComponent(account.user.id), account);
-    expect(existing.length, 'Release fixture owner must be empty before setup').toBe(0);
-  }
+  await checkEmptyReleaseOwner(table => api('/rest/v1/' + table +
+    '?select=user_id&user_id=eq.' + encodeURIComponent(account.user.id), account), recordFailure);
   const scope = { years: [year, next], name, id: null };
   releaseFixtures.set(account.user.id, scope);
-  const inserted = await api('/rest/v1/budget_accounts', account, 'POST', {
-    id: FIXTURE_ACCOUNT_ID, user_id: account.user.id, name: 'Integration account ' + RUN, included: true
-  });
-  assertOwnedAccountFixture(inserted[0], FIXTURE_ACCOUNT_ID, account.user.id, RUN);
-  for (const savedYear of scope.years) {
+  try {
+    const inserted = await api('/rest/v1/budget_accounts', account, 'POST', {
+      id: FIXTURE_ACCOUNT_ID, user_id: account.user.id, name: 'Integration account ' + RUN, included: true
+    });
+    assertOwnedAccountFixture(inserted[0], FIXTURE_ACCOUNT_ID, account.user.id, RUN);
+    for (const savedYear of scope.years) {
     const budget = fixture('RELEASE-' + RUN);
     budget.months[0].income = [];
     if (savedYear === year) budget.months[11].income = [
@@ -468,6 +480,10 @@ async function seedReleaseYears(account, year, next, name) {
     await api('/rest/v1/budget_ui_years', account, 'POST', {
       user_id: account.user.id, year: savedYear, budget_data: budget, updated_at: new Date().toISOString()
     });
+  }
+  } catch {
+    recordFailure('FIXTURE_SETUP_FAILED');
+    throw new Error('Release fixture creation failed');
   }
   return scope;
 }
@@ -497,6 +513,7 @@ async function releasePersistence(browser, view) {
   const start = year + '-01-10', end = year + '-12-31';
   const scope = await seedReleaseYears(account, year, next, name);
   const mobile = view === 'mobile';
+  let stage = 'FIXTURE_SETUP_FAILED';
   const context = await browser.newContext({
     ...(mobile ? devices['iPhone 13'] : devices['Desktop Chrome']),
     trace: 'off', screenshot: 'off', video: 'off'
@@ -504,6 +521,7 @@ async function releasePersistence(browser, view) {
   try {
     const page = await open(context, account);
     await assertReleaseReady(page, account.user.id);
+    stage = 'RECURRING_PERSISTENCE_FAILED';
     if (mobile) {
       await page.locator('#mobileMenuButton').click();
       await page.locator('[data-mobile-tab="plan"]').click();
@@ -529,11 +547,13 @@ async function releasePersistence(browser, view) {
     const expected = ['01','04','07','10'].map(month =>
       [Number(month)-1, rule.id, JSON.stringify([rule.id, year + '-' + month + '-10']), 80, 10]);
     await checkReleaseOccurrences(page, account, year, name, expected);
+    stage = 'ROUTE_RESTORATION_FAILED';
     await page.reload();
     await assertReleaseReady(page, account.user.id);
     await expect(page).toHaveURL(/[?&]page=recurring-rules(?:&|$)/);
     await expect(page.locator(mobile ? '[data-mobile-action="recurring"]' : '#desktopRecurringButton')).toHaveAttribute('aria-current', 'page');
     await expect(list).toBeVisible();
+    stage = 'RECURRING_PERSISTENCE_FAILED';
     await expect(list).toContainText(name);
     await expect(list).toContainText(start);
     await expect(list).toContainText('Quarterly');
@@ -541,6 +561,7 @@ async function releasePersistence(browser, view) {
     expect(await api(releaseRulePath(account.user.id, name), account)).toEqual([rule]);
     await checkReleaseOccurrences(page, account, year, name, expected);
     const source = (await rows(account, year))[0].budget_data;
+    stage = 'JANUARY_PROJECTION_FAILED';
 
     if (mobile) {
       await page.locator('#mobileMenuButton').click();
@@ -554,9 +575,11 @@ async function releasePersistence(browser, view) {
     await page.locator('#rbDialogAccept').click();
     await expect.poll(async () => (await rows(account, next))[0]?.budget_data?.months?.[0]?.recordedLeftover).toBe(180);
     await expect(projection).toBeHidden();
+    stage = 'ROUTE_RESTORATION_FAILED';
     await page.reload();
     await assertReleaseReady(page, account.user.id);
     await expect(page).toHaveURL(/[?&]page=budget(?:&|$)/);
+    stage = 'JANUARY_PROJECTION_FAILED';
     await expect(yearSelect).toHaveValue(String(next));
     await expect.poll(() => page.evaluate(() => selectedIdx)).toBe(0);
     await expect.poll(() => page.evaluate(y => db[y]?.months?.[0]?.recordedLeftover, String(next))).toBe(180);
@@ -569,6 +592,9 @@ async function releasePersistence(browser, view) {
     await checkReleaseOccurrences(page, account, year, name, expected);
     expect((await rows(account, year))[0].budget_data).toEqual(source);
     expect(releaseOccurrences((await rows(account, next))[0]?.budget_data, name)).toEqual([]);
+  } catch {
+    recordFailure(stage);
+    throw new Error('Release acceptance stage failed');
   } finally {
     await context.close();
   }
