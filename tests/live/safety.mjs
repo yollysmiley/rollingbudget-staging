@@ -69,21 +69,46 @@ export const RELEASE_PREFLIGHT = Object.freeze([
   Object.freeze(['budget_expense_categories', 'FIXTURE_CATEGORIES_NOT_EMPTY'])
 ]);
 
+export async function checkEmptyFixtureRead(readRows, nonemptyCode, recordFailure) {
+  let rows;
+  try { rows = await readRows(); }
+  catch {
+    recordFailure('FIXTURE_PREFLIGHT_FAILED');
+    throw new Error('Release fixture preflight request failed');
+  }
+  if (!Array.isArray(rows)) {
+    recordFailure('FIXTURE_PREFLIGHT_FAILED');
+    throw new Error('Invalid release fixture preflight response');
+  }
+  if (rows.length !== 0) {
+    recordFailure(nonemptyCode);
+    throw new Error('Dedicated release fixture owner must be empty');
+  }
+}
+
 export async function checkEmptyReleaseOwner(readRows, recordFailure) {
   for (const [table, code] of RELEASE_PREFLIGHT) {
-    let rows;
-    try { rows = await readRows(table); }
-    catch {
-      recordFailure('FIXTURE_PREFLIGHT_FAILED');
-      throw new Error('Release fixture preflight request failed');
-    }
-    if (!Array.isArray(rows)) {
-      recordFailure('FIXTURE_PREFLIGHT_FAILED');
-      throw new Error('Invalid release fixture preflight response');
-    }
-    if (rows.length !== 0) {
-      recordFailure(code);
-      throw new Error('Dedicated release fixture owner must be empty');
+    await checkEmptyFixtureRead(() => readRows(table), code, recordFailure);
+  }
+}
+
+// Keep the primary failure when closing the context also fails.
+export async function withReleaseContext(create, execute, currentStage, recordFailure) {
+  let context, failed = false;
+  try {
+    context = await create();
+    await execute(context);
+  } catch {
+    failed = true;
+    recordFailure(currentStage());
+    throw new Error('Release acceptance stage failed');
+  } finally {
+    if (context) {
+      try { await context.close(); }
+      catch {
+        recordFailure('FIXTURE_CLEANUP_FAILED');
+        if (!failed) throw new Error('Release browser context cleanup failed');
+      }
     }
   }
 }

@@ -229,3 +229,5 @@
 - Harden live browser cleanup with independent verified fixture steps and dependency-safe account deletion, conditional revision/name predicates, dynamic calendar years and visible January balance assertions. Retain marked seeded future-year fixture for safe cleanup; document first-insert limitation. No application or credential-boundary changes.
 
 - Add fail-closed release fixture preflight and allowlisted protected browser failure-stage diagnostics for #55; retain all nine acceptance scenarios and sensitive-output suppression. Document dedicated empty-owner provisioning and unresolved runtime verification. No application, schema, secret or workflow changes.
+
+- Verify safe live-stage annotation delivery through real credential-free Playwright lifecycle failures; complete release context failure boundaries and distinguish occupied reserved years. Preserve all protected acceptance assertions and fail-closed cleanup. No workflow or application changes.

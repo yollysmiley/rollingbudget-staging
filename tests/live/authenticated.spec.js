@@ -1,6 +1,6 @@
 import { test, expect, devices } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps, checkEmptyReleaseOwner } from './safety.mjs';
+import { requiredSettings, logoutAccepted, verifiedCleanupSession, shouldLogoutOriginalSession, assertOwnedAccountFixture, assertOwnedRecurringFixture, assertOwnedBudgetFixture, cleanupFixtureSteps, checkEmptyReleaseOwner, checkEmptyFixtureRead, withReleaseContext } from './safety.mjs';
 
 const URL = 'https://phiscfwfuzeptetimdbo.supabase.co';
 const YEAR = new Date().getFullYear();
@@ -207,34 +207,29 @@ test.beforeEach(async () => {
   try {
     settings = requiredSettings(process.env);
     for (const letter of ['A', 'B']) {
-    const result = await fetch(URL + '/auth/v1/token?grant_type=password', {
-      method: 'POST',
-      headers: { apikey: settings.STAGING_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: settings['STAGING_TEST_' + letter + '_EMAIL'],
-        password: settings['STAGING_TEST_' + letter + '_PASSWORD']
-      }),
-      signal: AbortSignal.timeout(20000)
-    });
-    if (!result.ok) throw new Error('Staging test account sign-in failed');
-    const session = await result.json();
-    if (!session.user?.id || !session.access_token || !session.refresh_token) {
-      throw new Error('Invalid staging test session');
+      const result = await fetch(URL + '/auth/v1/token?grant_type=password', {
+        method: 'POST',
+        headers: { apikey: settings.STAGING_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: settings['STAGING_TEST_' + letter + '_EMAIL'],
+          password: settings['STAGING_TEST_' + letter + '_PASSWORD']
+        }),
+        signal: AbortSignal.timeout(20000)
+      });
+      if (!result.ok) throw new Error('Staging test account sign-in failed');
+      const session = await result.json();
+      if (!session.user?.id || !session.access_token || !session.refresh_token) {
+        throw new Error('Invalid staging test session');
+      }
+      accounts.push(session);
     }
-    accounts.push(session);
-  }
     expect(accounts[0].user.id).not.toBe(accounts[1].user.id);
   } catch {
     recordFailure('FIXTURE_AUTH_FAILED');
     throw new Error('Dedicated fixture authentication failed');
   }
   for (const account of accounts) {
-    try {
-      expect(await rows(account), 'Dedicated test year must be empty; no existing budget will be overwritten').toHaveLength(0);
-    } catch {
-      recordFailure('FIXTURE_PREFLIGHT_FAILED');
-      throw new Error('Reserved fixture year preflight failed');
-    }
+    await checkEmptyFixtureRead(() => rows(account), 'FIXTURE_YEARS_NOT_EMPTY', recordFailure);
   }
 });
 
@@ -472,15 +467,15 @@ async function seedReleaseYears(account, year, next, name) {
     });
     assertOwnedAccountFixture(inserted[0], FIXTURE_ACCOUNT_ID, account.user.id, RUN);
     for (const savedYear of scope.years) {
-    const budget = fixture('RELEASE-' + RUN);
-    budget.months[0].income = [];
-    if (savedYear === year) budget.months[11].income = [
-      { name: 'December fixture ' + RUN, amount: 500, accountId: FIXTURE_ACCOUNT_ID }
-    ];
-    await api('/rest/v1/budget_ui_years', account, 'POST', {
-      user_id: account.user.id, year: savedYear, budget_data: budget, updated_at: new Date().toISOString()
-    });
-  }
+      const budget = fixture('RELEASE-' + RUN);
+      budget.months[0].income = [];
+      if (savedYear === year) budget.months[11].income = [
+        { name: 'December fixture ' + RUN, amount: 500, accountId: FIXTURE_ACCOUNT_ID }
+      ];
+      await api('/rest/v1/budget_ui_years', account, 'POST', {
+        user_id: account.user.id, year: savedYear, budget_data: budget, updated_at: new Date().toISOString()
+      });
+    }
   } catch {
     recordFailure('FIXTURE_SETUP_FAILED');
     throw new Error('Release fixture creation failed');
@@ -514,11 +509,10 @@ async function releasePersistence(browser, view) {
   const scope = await seedReleaseYears(account, year, next, name);
   const mobile = view === 'mobile';
   let stage = 'FIXTURE_SETUP_FAILED';
-  const context = await browser.newContext({
+  await withReleaseContext(() => browser.newContext({
     ...(mobile ? devices['iPhone 13'] : devices['Desktop Chrome']),
     trace: 'off', screenshot: 'off', video: 'off'
-  });
-  try {
+  }), async context => {
     const page = await open(context, account);
     await assertReleaseReady(page, account.user.id);
     stage = 'RECURRING_PERSISTENCE_FAILED';
@@ -592,12 +586,7 @@ async function releasePersistence(browser, view) {
     await checkReleaseOccurrences(page, account, year, name, expected);
     expect((await rows(account, year))[0].budget_data).toEqual(source);
     expect(releaseOccurrences((await rows(account, next))[0]?.budget_data, name)).toEqual([]);
-  } catch {
-    recordFailure(stage);
-    throw new Error('Release acceptance stage failed');
-  } finally {
-    await context.close();
-  }
+  }, () => stage, recordFailure);
 }
 
 test('desktop credentialed recurring dates and January planning survive reload', async ({ browser }) => {

@@ -138,3 +138,44 @@ test('release preflight refuses failed or malformed reads without leaking respon
     assert.deepEqual(failures, ['FIXTURE_PREFLIGHT_FAILED']);
   }
 });
+
+test('reserved year distinguishes occupied records from malformed or failed reads', async () => {
+  const { checkEmptyFixtureRead } = await import('./safety.mjs');
+  for (const [read, expected] of [
+    [async () => [{ private: 'synthetic' }], 'FIXTURE_YEARS_NOT_EMPTY'],
+    [async () => null, 'FIXTURE_PREFLIGHT_FAILED'],
+    [async () => { throw Error('synthetic private'); }, 'FIXTURE_PREFLIGHT_FAILED']
+  ]) {
+    const codes = [];
+    await assert.rejects(checkEmptyFixtureRead(read, 'FIXTURE_YEARS_NOT_EMPTY', code => codes.push(code)));
+    assert.deepEqual(codes, [expected]);
+  }
+  await checkEmptyFixtureRead(async () => [], 'FIXTURE_YEARS_NOT_EMPTY', () => assert.fail('unexpected failure'));
+});
+
+test('release context records setup, body and cleanup failures without masking primary failure', async () => {
+  const { withReleaseContext } = await import('./safety.mjs');
+  for (const [createFails, bodyFails, closeFails, expected, message] of [
+    [true, false, false, ['FIXTURE_SETUP_FAILED'], 'Release acceptance stage failed'],
+    [false, true, false, ['RECURRING_PERSISTENCE_FAILED'], 'Release acceptance stage failed'],
+    [false, false, true, ['FIXTURE_CLEANUP_FAILED'], 'Release browser context cleanup failed'],
+    [false, true, true, ['RECURRING_PERSISTENCE_FAILED', 'FIXTURE_CLEANUP_FAILED'], 'Release acceptance stage failed'],
+    [false, false, false, [], null]
+  ]) {
+    const codes = [], calls = [];
+    let stage = 'FIXTURE_SETUP_FAILED';
+    const run = () => withReleaseContext(async () => {
+      calls.push('create');
+      if (createFails) throw Error('private setup');
+      return { close: async () => { calls.push('close'); if (closeFails) throw Error('private close'); } };
+    }, async () => {
+      calls.push('body');
+      stage = 'RECURRING_PERSISTENCE_FAILED';
+      if (bodyFails) throw Error('private body');
+    }, () => stage, code => codes.push(code));
+    if (message) await assert.rejects(run, { message });
+    else await run();
+    assert.deepEqual(codes, expected);
+    assert.deepEqual(calls, createFails ? ['create'] : ['create', 'body', 'close']);
+  }
+});
