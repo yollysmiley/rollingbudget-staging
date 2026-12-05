@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { LIVE_TEST_SYNTAX_FILES, runLiveTestPreflight } from '../scripts/validate-live-tests.mjs';
 
 
-test('one shared preflight checks all seven live sources before test discovery', () => {
+test('one shared preflight checks all eight live sources before test discovery', () => {
   assert.deepEqual(LIVE_TEST_SYNTAX_FILES, [
     'playwright.live.config.js',
     'tests/live/authenticated.spec.js',
     'tests/live/safe-reporter.cjs',
     'tests/live/safety.mjs',
     'tests/live/fixture-lifecycle.mjs',
+    'tests/live/account-concurrency-fixture.mjs',
     'scripts/live-staging-tests.mjs',
     'tests/live/b3-account-references.mjs',
   ]);

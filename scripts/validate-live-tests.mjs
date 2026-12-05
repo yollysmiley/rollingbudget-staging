@@ -7,6 +7,7 @@ export const LIVE_TEST_SYNTAX_FILES = Object.freeze([
   'tests/live/safe-reporter.cjs',
   'tests/live/safety.mjs',
   'tests/live/fixture-lifecycle.mjs',
+  'tests/live/account-concurrency-fixture.mjs',
   'scripts/live-staging-tests.mjs',
   'tests/live/b3-account-references.mjs',
 ]);

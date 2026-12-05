@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2B.1: add isolated account-only concurrency fixture infrastructure, independent same-owner sessions, distinct read-only witness, four-table empty preflight, exact revision-scoped cleanup and credential-free safety regressions. Extend live syntax preflight; no application, schema, workflow or production changes. Protected concurrency scenarios remain pending.
+
 - Issue #60 Phase 2A: align the existing secondary-authentication readiness regression with owner/session-epoch guards and add catalog initialization boundary assertions. Preserve render ordering, verified identity checks and browser acceptance; no application changes.
 
 - Issue #60 Phase 2A: fix account-manager busy and editor lifecycle across auth boundaries using session epochs and operation identities; preserve owner-scoped CAS, reject obsolete completion/confirmation, and add desktop/mobile overlapping and A-B-A regressions. No schema or production changes.
