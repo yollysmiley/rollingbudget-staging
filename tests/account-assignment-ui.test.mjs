@@ -50,7 +50,20 @@ test('secondary authenticated load gates the previous owner and waits for the in
   const reveal = code.indexOf('document.documentElement.classList.add("budget-authenticated");', render);
   assert.ok(yearLoad >= 0 && yearLoad < catalogLoad && catalogLoad < render && render < reveal);
   assert.match(code, /document\.documentElement\.classList\.remove\("budget-authenticated"\)/);
-  assert.match(code, /if \(currentUser\?\.id !== switchingTo\) return;/);
+  const reset = code.indexOf('resetAccountInteraction();');
+  const epoch = code.indexOf('const switchingEpoch = accountSessionEpoch;');
+  const gate = code.indexOf('document.documentElement.classList.remove("budget-authenticated");');
+  const verify = code.indexOf('const verified = await supabaseClient.auth.getUser();');
+  const guard = 'if (!accountSessionMatches(switchingTo, switchingEpoch)) return;';
+  assert.ok(gate >= 0 && gate < reset && reset < epoch && epoch < verify);
+  assert.equal(code.split(guard).length - 1, 3);
+  for (const [after, before] of [[verify, yearLoad], [yearLoad, catalogLoad], [catalogLoad, render]]) {
+    const position = code.indexOf(guard, after);
+    assert.ok(position > after && position < before, 'session guard must follow each asynchronous load');
+  }
+  assert.match(code, /if \(verified\.error \|\| verified\.data\.user\?\.id !== switchingTo\)/);
+  const sessionGuard = html.slice(html.indexOf('function accountSessionMatches('), html.indexOf('function accountStatus('));
+  assert.match(sessionGuard, /return currentUser\?\.id === owner && accountSessionEpoch === epoch;/);
   assert.match(code, /if \(!ready\) \{[\s\S]*?return;\s*\}/);
 });
 
