@@ -1240,7 +1240,30 @@ for (const action of ['rename', 'included', 'remove']) {
   });
 
   test('mobile pending account ' + action + ' response cannot publish previous owner state', async ({ page }) => {
-    await switchDuringAccountMutation(page, action);
+    await switchDuringAccountMutation(page, action, 'committed', async () => {
+      const incoming = page.locator('#mobileSettingsAccounts .account-manager-row[data-account-id="concurrency-b"]');
+      for (const control of ['rename', 'included', 'remove']) {
+        await expect(incoming.locator('[data-account-action="' + control + '"]')).toBeEnabled();
+      }
+      await expect(page.locator('#mobileSettingsAccounts [data-account-action="start-create"]')).toBeEnabled();
+    });
+    await page.locator('#mobileMenuButton').click();
+    await expect(page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]')).toBeInViewport();
+    await page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]').click();
+    await page.locator('#mobileSettingsMenu button').filter({ hasText: 'Budget Accounts' }).click();
+    const manager = page.locator('#mobileSettingsAccounts');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-b"]')).toContainText('Independent checking');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-a"]')).toHaveCount(0);
+    await expect(page.locator('#mobileAccountsStatus')).toHaveText('');
+  });
+  test('mobile rejected account ' + action + ' response cannot publish previous owner error', async ({ page }) => {
+    await switchDuringAccountMutation(page, action, 'rejected', async () => {
+      const incoming = page.locator('#mobileSettingsAccounts .account-manager-row[data-account-id="concurrency-b"]');
+      for (const control of ['rename', 'included', 'remove']) {
+        await expect(incoming.locator('[data-account-action="' + control + '"]')).toBeEnabled();
+      }
+      await expect(page.locator('#mobileSettingsAccounts [data-account-action="start-create"]')).toBeEnabled();
+    });
     await page.locator('#mobileMenuButton').click();
     await expect(page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]')).toBeInViewport();
     await page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]').click();

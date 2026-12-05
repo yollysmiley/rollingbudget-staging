@@ -37,8 +37,14 @@ export async function staleAccountRecovery(page, { openManager, manager, status,
       await form.locator('button[type="submit"]').click();
     } else if (action === 'included') {
       const checkbox = row.locator('[data-account-action="included"]');
-      if (retry) await checkbox.check();
-      else await checkbox.uncheck();
+      if (retry) {
+        await expect(checkbox).not.toBeChecked();
+        await checkbox.check();
+      } else {
+        await expect(checkbox).toBeChecked();
+        // A rejected toggle restores the original state; click once.
+        await checkbox.click();
+      }
     } else {
       await confirmRemove();
       await row.locator('[data-account-action="remove"]').click();
@@ -48,6 +54,7 @@ export async function staleAccountRecovery(page, { openManager, manager, status,
   await expect(status).toContainText('Account changed on another device');
   await expect(status).toContainText('reload accounts');
   expect(await readRows()).toEqual(remote);
+  if (action === 'included') await expect(row.locator('[data-account-action="included"]')).toBeChecked();
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/budget-authenticated/);
   await openManager();
@@ -71,34 +78,41 @@ export async function staleAccountRecovery(page, { openManager, manager, status,
   }
 }
 
-// Hold the response after the mock mutation has committed under A, then switch
-// through the real auth callback. B must never receive A's catalog or status.
-export async function switchDuringAccountMutation(page, action) {
+// Hold a committed or rejected mock response under A, then switch through
+// the real auth callback. B must never receive A's catalog or status.
+export async function switchDuringAccountMutation(page, action, outcome = 'committed', assertReady) {
   await seedConcurrencyAccount(page, true);
-  await page.evaluate(action => {
-    const originalFrom = supabaseClient.from.bind(supabaseClient);
-    supabaseClient.from = table => {
-      const query = originalFrom(table);
-      if (table !== 'budget_accounts') return query;
-      const method = action === 'remove' ? 'delete' : 'update';
-      const original = query[method].bind(query);
-      query[method] = (...args) => {
-        const mutation = original(...args);
-        const select = mutation.select.bind(mutation);
-        mutation.select = (...fields) => {
-          const committed = select(...fields);
-          return new Promise(resolve => {
-            window.__releaseAccountMutation = () => Promise.resolve(committed).then(resolve);
-          });
-        };
-        return mutation;
-      };
-      return query;
-    };
-    window.__pendingAccountMutation = runAccountAction(action, 'concurrency-a',
-      action === 'rename' ? 'A renamed checking' : false);
-  }, action);
   try {
+    await page.evaluate(({ action, outcome }) => {
+      const originalFrom = supabaseClient.from;
+      window.__originalAccountMutationFrom = originalFrom;
+      supabaseClient.from = table => {
+        const query = originalFrom.call(supabaseClient, table);
+        if (table !== 'budget_accounts') return query;
+        const method = action === 'remove' ? 'delete' : 'update';
+        const original = query[method].bind(query);
+        query[method] = (...args) => {
+          const mutation = original(...args);
+          const select = mutation.select.bind(mutation);
+          mutation.select = (...fields) => {
+            // A zero-row CAS response is a rejected mutation, not a transport error.
+            const response = outcome === 'rejected' ? { data: [], error: null } : select(...fields);
+            return new Promise((resolve, reject) => {
+              let released = false;
+              window.__releaseAccountMutation = () => {
+                if (released) return;
+                released = true;
+                Promise.resolve(response).then(resolve, reject);
+              };
+            });
+          };
+          return mutation;
+        };
+        return query;
+      };
+      window.__pendingAccountMutation = runAccountAction(action, 'concurrency-a',
+        action === 'rename' ? 'A renamed checking' : false);
+    }, { action, outcome });
     await expect.poll(() => page.evaluate(() => Boolean(window.__releaseAccountMutation))).toBe(true);
     await page.evaluate(() => window.__mockSwitchAuthUser({
       id: 'browser-test-other-owner', email: 'other-owner@example.invalid'
@@ -122,16 +136,28 @@ export async function switchDuringAccountMutation(page, action) {
     expect(b).toEqual({ user_id: 'browser-test-other-owner', id: 'concurrency-b', name: 'Independent checking',
       included: true, updated_at: '2026-11-01T00:00:00.000Z' });
     const a = rows.find(a => a.id === 'concurrency-a');
-    if (action === 'remove') expect(a).toBeUndefined();
+    if (outcome === 'rejected') {
+      expect(a).toEqual({ user_id: 'browser-test-owner', id: 'concurrency-a', name: 'Original checking',
+        included: true, updated_at: '2026-11-01T00:00:00.000Z' });
+    } else if (action === 'remove') expect(a).toBeUndefined();
     else {
       expect(a.name).toBe(action === 'rename' ? 'A renamed checking' : 'Original checking');
       expect(a.included).toBe(action === 'rename');
       expect(Date.parse(a.updated_at)).toBeGreaterThan(Date.parse('2026-11-01T00:00:00.000Z'));
     }
+    // Check already-rendered controls before navigation can mask stale state.
+    if (assertReady) await assertReady();
   } finally {
     await page.evaluate(async () => {
-      window.__releaseAccountMutation?.();
-      await window.__pendingAccountMutation;
+      try {
+        window.__releaseAccountMutation?.();
+        if (window.__releaseAccountMutation) await window.__pendingAccountMutation;
+      } finally {
+        if (window.__originalAccountMutationFrom) supabaseClient.from = window.__originalAccountMutationFrom;
+        delete window.__originalAccountMutationFrom;
+        delete window.__releaseAccountMutation;
+        delete window.__pendingAccountMutation;
+      }
     });
   }
 }

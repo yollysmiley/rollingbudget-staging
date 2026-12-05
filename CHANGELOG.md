@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2A review: correct rejected checkbox interaction, assert incoming-owner control readiness, cover delayed rejected mutation responses and restore mock client during teardown. Test-only changes pending CI; application fixes require separate approval.
+
 - Issue #60 Phase 2A: extend credential-free account revision regressions for desktop/mobile stale mutations, reload/retry, owner-switch responses and conditional deletion races. No application, database or protected credential changes.
 
 - PR #98 Phase 3E: replace mutable PR API enumeration with immutable Git revision checks and reject duplicate records and file-mode changes.

@@ -1447,7 +1447,27 @@ for (const action of ['rename', 'included', 'remove']) {
   });
 
   test('desktop pending account ' + action + ' response cannot publish previous owner state', async ({ page }) => {
-    await switchDuringAccountMutation(page, action);
+    await switchDuringAccountMutation(page, action, 'committed', async () => {
+      const incoming = page.locator('#desktopAccountsManager .account-manager-row[data-account-id="concurrency-b"]');
+      for (const control of ['rename', 'included', 'remove']) {
+        await expect(incoming.locator('[data-account-action="' + control + '"]')).toBeEnabled();
+      }
+      await expect(page.locator('#desktopAccountsManager [data-account-action="start-create"]')).toBeEnabled();
+    });
+    await page.locator('#desktopSettingsButton').click();
+    const manager = page.locator('#desktopAccountsManager');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-b"]')).toContainText('Independent checking');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-a"]')).toHaveCount(0);
+    await expect(page.locator('#desktopAccountsStatus')).toHaveText('');
+  });
+  test('desktop rejected account ' + action + ' response cannot publish previous owner error', async ({ page }) => {
+    await switchDuringAccountMutation(page, action, 'rejected', async () => {
+      const incoming = page.locator('#desktopAccountsManager .account-manager-row[data-account-id="concurrency-b"]');
+      for (const control of ['rename', 'included', 'remove']) {
+        await expect(incoming.locator('[data-account-action="' + control + '"]')).toBeEnabled();
+      }
+      await expect(page.locator('#desktopAccountsManager [data-account-action="start-create"]')).toBeEnabled();
+    });
     await page.locator('#desktopSettingsButton').click();
     const manager = page.locator('#desktopAccountsManager');
     await expect(manager.locator('.account-manager-row[data-account-id="concurrency-b"]')).toContainText('Independent checking');
