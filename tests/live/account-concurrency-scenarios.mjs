@@ -31,6 +31,7 @@ export function mutationEvidence(result, method, expectedRevision, count) {
   assert.equal(write.revision, expectedRevision);
   assert.ok(write.status >= 200 && write.status < 300);
   assert.equal(write.count, count);
+  assert.equal(write.identity, true);
 }
 export function rejected(result, method = null, revision = null) {
   assert.equal(result.ok, false);

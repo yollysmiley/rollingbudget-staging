@@ -26,6 +26,14 @@ export function checkProbeRequest({ url, method, headers, body }, { owner, token
   requireSafe(target.origin === ORIGIN && !target.username && !target.password && !target.hash);
   requireSafe(headers.get('authorization') === 'Bearer ' + token && headers.get('apikey') === key);
   requireSafe([ACCOUNT_PATH, RULE_PATH].includes(target.pathname));
+  for (const profile of ['accept-profile','content-profile']) {
+    requireSafe(!headers.has(profile) || headers.get(profile) === 'public');
+  }
+  for (const header of ['range','range-unit','content-range','x-http-method-override','x-method-override','cookie']) {
+    requireSafe(!headers.has(header));
+  }
+  requireSafe(!headers.has('prefer') || headers.get('prefer') === 'return=representation');
+  if (method !== 'GET') requireSafe(headers.get('prefer') === 'return=representation');
   const user = eq(target, 'user_id');
   const selected = one(target, 'select');
   const keys = [...target.searchParams.keys()];
@@ -60,27 +68,34 @@ export function createServiceProbe({ createClient, service, key, owner, token, w
   requireSafe(typeof key === 'string' && key.startsWith('sb_publishable_') &&
     typeof owner === 'string' && owner && typeof token === 'string' && token);
   const allowed = new Map();
-  let busy = false, writes = [], transportFailed = false;
+  let busy = false, writes = [], transportFailed = false, uncertain = false;
   const guardedFetch = async (input, init) => {
+    let dispatched = false;
     try {
       const request = new Request(input, init);
       const body = request.method === 'PATCH' ? await request.clone().json() : undefined;
       const mutation = checkProbeRequest({ url: request.url, method: request.method, headers: request.headers, body },
         { owner, token, key, allowed, witness, foreignOwner });
       if (mutation) await beforeMutation(mutation);
+      dispatched = Boolean(mutation);
       const response = await fetchImpl(new Request(request, {
         redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(20000)
       }));
       if (mutation) {
-        let count = null;
+        let count = null, identity = false;
         try {
           const rows = await response.clone().json();
-          if (Array.isArray(rows)) count = rows.length;
+          if (Array.isArray(rows)) {
+            count = rows.length;
+            identity = rows.every(row => row && row.id === mutation.id);
+          }
         } catch {}
-        writes.push({ ...mutation, status: response.status, count });
+        if (!response.ok || count === null || !identity || count > 1) uncertain = true;
+        writes.push({ ...mutation, status: response.status, count, identity });
       }
       return response;
     } catch {
+      if (dispatched) uncertain = true;
       transportFailed = true;
       throw new Error('Account probe transport failed');
     }
@@ -91,13 +106,14 @@ export function createServiceProbe({ createClient, service, key, owner, token, w
     global: { fetch: guardedFetch }
   });
   return {
+    uncertain: () => uncertain,
     allow(fixture) {
       requireSafe(fixtureId.test(fixture.id) && Array.isArray(fixture.names) &&
         JSON.stringify(fixture.names) === JSON.stringify(['Concurrency ','Renamed ','Retried '].map(prefix => prefix + fixture.id)));
       allowed.set(fixture.id, [...fixture.names]);
     },
     async call(operation, args = {}) {
-      if (busy) return { ok: false, kind: 'error', writes: [] };
+      if (busy || uncertain) return { ok: false, kind: 'error', writes: [] };
       busy = true;
       writes = [];
       transportFailed = false;
@@ -113,10 +129,10 @@ export function createServiceProbe({ createClient, service, key, owner, token, w
           if (result.error || !Array.isArray(result.data)) throw new Error('Foreign read failed');
           value = result.data;
         } else throw new Error('Account probe operation rejected');
-        if (transportFailed) throw new Error('Account probe transport failed');
+        if (transportFailed || uncertain) throw new Error('Account probe transport failed');
         return { ok: true, value, writes: [...writes] };
       } catch (error) {
-        return { ok: false, kind: !transportFailed && fixedConflict.has(error?.message) ? 'conflict' : 'error', writes: [...writes] };
+        return { ok: false, kind: !transportFailed && !uncertain && fixedConflict.has(error?.message) ? 'conflict' : 'error', writes: [...writes] };
       } finally { busy = false; }
     }
   };

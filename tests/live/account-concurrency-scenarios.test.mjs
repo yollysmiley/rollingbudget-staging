@@ -7,7 +7,7 @@ import { createMutationBarrier } from './account-concurrency-barrier.mjs';
 
 // Synthetic client implements only the query-builder transport used by the real service.
 // Protected execution uses the actual existing Supabase SDK instead.
-export function syntheticSuite({ hooks = [async()=>{},async()=>{},async()=>{}], leak = false } = {}) {
+export function syntheticSuite({ hooks = [async()=>{},async()=>{},async()=>{}], leak = false, ambiguous = false, wrongIdentity = false } = {}) {
   const rows = [], reports = [], requests = [];
   let serial = 0;
   const key = 'sb_publishable_synthetic';
@@ -24,7 +24,7 @@ export function syntheticSuite({ hooks = [async()=>{},async()=>{},async()=>{}], 
           return (async () => {
             const response = await options.global.fetch(url.toString(), {
               method, headers: { apikey: apiKey, Authorization: 'Bearer ' + await options.accessToken(),
-                'Content-Type': 'application/json' }, body: payload === undefined ? undefined : JSON.stringify(payload)
+                'Content-Type': 'application/json', ...(method === 'GET' ? {} : { Prefer: 'return=representation' }) }, body: payload === undefined ? undefined : JSON.stringify(payload)
             });
             return { data: await response.json(), error: null };
           })().then(resolve,reject);
@@ -49,6 +49,8 @@ export function syntheticSuite({ hooks = [async()=>{},async()=>{},async()=>{}], 
       for (const row of matches) Object.assign(row,patch);
     }
     if (request.method === 'DELETE') for (const row of matches) rows.splice(rows.indexOf(row),1);
+    if (request.method === 'PATCH' && ambiguous) throw Error('synthetic lost response after commit');
+    if (request.method === 'PATCH' && wrongIdentity) return Response.json([{id:'unexpected'}]);
     return Response.json(matches.map(row=>Object.fromEntries(url.searchParams.get('select').split(',').map(k=>[k,row[k]]))));
   };
   const devices = ['a-1','a-2','b-1'].map((token,i)=>createServiceProbe({
@@ -155,4 +157,36 @@ test('mutation barrier bounds both missing and held requests and supports teardo
   gate.cancel();
   await cancelled;
   fresh.dispose();
+});
+
+test('ambiguous commit and wrong returned identity fail closed and permanently poison probe',async()=>{
+  for(const options of [{ambiguous:true},{wrongIdentity:true}]){
+    const suite=syntheticSuite(options);
+    const item=await suite.fixture.seed(), device=suite.devices[0];
+    await device.allow(item);
+    const before=await device.call('load');
+    const result=await device.call('update',{catalog:before.value,id:item.id,patch:{name:item.names[1]}});
+    assert.equal(result.ok,false);
+    assert.equal(result.kind,'error');
+    assert.equal(device.uncertain(),true);
+    assert.equal(suite.rows[0].name,item.names[1]);
+    const count=suite.requests.length;
+    assert.equal((await device.call('load')).ok,false);
+    assert.equal(suite.requests.length,count);
+  }
+});
+test('request guard rejects alternate profiles, preferences, methods and duplicate predicates',async()=>{
+  const suite=syntheticSuite(), item=await suite.fixture.seed();
+  const context={owner:'a',token:'a-1',key:'sb_publishable_synthetic',allowed:new Map([[item.id,item.names]]),witness:false};
+  const url='https://phiscfwfuzeptetimdbo.supabase.co/rest/v1/budget_accounts?select=id&user_id=eq.a&id=eq.'+item.id+'&updated_at=eq.2026-12-05T00:00:00.000Z';
+  const headers=new Headers({apikey:context.key,authorization:'Bearer a-1',prefer:'return=representation','content-profile':'public'});
+  assert.equal(checkProbeRequest({url,method:'DELETE',headers},context).id,item.id);
+  for(const [key,value] of [['content-profile','private'],['accept-profile','private'],['prefer','return=minimal'],['range','0-0'],['x-http-method-override','POST']]){
+    const modified=new Headers(headers);modified.set(key,value);
+    assert.throws(()=>checkProbeRequest({url,method:'DELETE',headers:modified},context),/rejected/);
+  }
+  for(const query of ['&id=eq.'+item.id,'&user_id=eq.a','&updated_at=eq.2026-12-05T00:00:00.000Z']){
+    assert.throws(()=>checkProbeRequest({url:url+query,method:'DELETE',headers},context),/rejected/);
+  }
+  assert.throws(()=>checkProbeRequest({url,method:'POST',headers},context),/rejected/);
 });

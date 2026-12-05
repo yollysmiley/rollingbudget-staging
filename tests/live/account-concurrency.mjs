@@ -32,8 +32,16 @@ export function assertProtectedMain(env) {
   }
 }
 
+export async function bounded(action, ms = 60000) {
+  let timer;
+  try {
+    return await Promise.race([Promise.resolve().then(action),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Account operation deadline')), ms); })]);
+  } finally { clearTimeout(timer); }
+}
+
 export async function executeAccountConcurrency({ fixture, open, report, recordFailure,
-  sequential = runSequential, races = runRaces }) {
+  sequential = runSequential, races = runRaces, teardownMs = 90000 }) {
   const devices = [];
   let stage = 'FIXTURE_SETUP_FAILED', primary = null, cleanupFailed = false;
   try {
@@ -51,8 +59,12 @@ export async function executeAccountConcurrency({ fixture, open, report, recordF
   } finally {
     // Drain and close clients before row cleanup; never race a held request against teardown.
     for (const device of devices.reverse()) {
-      try { await device.close(); }
-      catch { cleanupFailed = true; recordFailure('ACCOUNT_CLIENT_CLEANUP_FAILED'); }
+      try { await bounded(() => device.close(), teardownMs); }
+      catch {
+        cleanupFailed = true;
+        fixture.preserveForRecovery?.();
+        recordFailure('ACCOUNT_CLIENT_CLEANUP_FAILED');
+      }
     }
     try { await fixture.close(); }
     catch { cleanupFailed = true; recordFailure('FIXTURE_CLEANUP_FAILED'); }
@@ -62,12 +74,12 @@ export async function executeAccountConcurrency({ fixture, open, report, recordF
   report('PASS','ACCOUNT_CONCURRENCY_CLEANUP');
 }
 
-async function openDevice(browser, session, witness, foreignOwner, key, assets) {
+export async function openDevice(browser, session, witness, foreignOwner, key, assets) {
   const context = await browser.newContext({ serviceWorkers:'block', locale:'en-US' });
   const barrier = createMutationBarrier();
   const allowed = new Map(), pending = new Set();
   const owner = session.user.id, token = session.access_token;
-  let sdkLoaded = false, routeFailed = false, closed = false;
+  let sdkLoaded = false, routeFailed = false, closed = false, uncertain = false;
   try {
     await context.route('**/*',async route => {
       try {
@@ -109,18 +121,18 @@ async function openDevice(browser, session, witness, foreignOwner, key, assets) 
       return barrier.hold(spec);
     });
     // Only access tokens enter the page; no persistence, refresh, or UI initialization.
-    await page.evaluate(async options=>{
+    await bounded(() => page.evaluate(async options=>{
       const service=await import('/scripts/account-storage.mjs');
       const {createServiceProbe}=await import('/account-concurrency-client.mjs');
       window.__accountProbe=createServiceProbe({...options,service,
         createClient:window.supabase.createClient,
         fetchImpl:globalThis.fetch.bind(globalThis),
         beforeMutation:spec=>window.__accountProbeHold(spec)});
-    },{key,owner,token,witness,foreignOwner});
+    },{key,owner,token,witness,foreignOwner}));
     if(routeFailed) throw new Error('Account probe network setup failed');
     function track(action) {
       if(closed) return Promise.reject(new Error('Account probe closed'));
-      const operation=Promise.resolve().then(action);
+      const operation=bounded(action).catch(error => { uncertain=true; barrier.cancel(); throw error; });
       pending.add(operation);
       operation.then(()=>pending.delete(operation),()=>pending.delete(operation));
       return operation;
@@ -132,6 +144,7 @@ async function openDevice(browser, session, witness, foreignOwner, key, assets) 
       }); },
       call(operation,args={}) { return track(async()=>{
         const result=await page.evaluate(({operation,args})=>window.__accountProbe.call(operation,args),{operation,args});
+        uncertain ||= await bounded(() => page.evaluate(()=>window.__accountProbe.uncertain()));
         if(routeFailed) return {ok:false,kind:'error',writes:[]};
         return result;
       }); },
@@ -140,13 +153,13 @@ async function openDevice(browser, session, witness, foreignOwner, key, assets) 
         closed=true;
         barrier.cancel();
         await Promise.allSettled([...pending]);
-        await context.close();
-        if(routeFailed) throw new Error('Account probe network contract failed');
+        await bounded(() => context.close(), 20000);
+        if(routeFailed || uncertain) throw new Error('Account probe network contract failed');
       }
     };
   } catch {
     barrier.cancel();
-    await context.close();
+    await bounded(() => context.close(), 20000);
     throw new Error('Account probe setup failed');
   }
 }
@@ -174,7 +187,7 @@ export async function runAccountConcurrency({env=process.env}={}) {
     recordFailure('ACCOUNT_CONCURRENCY_FAILED');
   } finally {
     if(browser) {
-      try { await browser.close(); }
+      try { await bounded(() => browser.close(), 20000); }
       catch { failed=true; recordFailure('ACCOUNT_CLIENT_CLEANUP_FAILED'); }
     }
   }

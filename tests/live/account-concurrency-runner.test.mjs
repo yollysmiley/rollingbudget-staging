@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assertProtectedMain, executeAccountConcurrency } from './account-concurrency.mjs';
+import { assertProtectedMain, executeAccountConcurrency, bounded } from './account-concurrency.mjs';
 
 test('protected account runner only accepts reviewed staging-main workflow identities',()=>{
   const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'yollysmiley/rollingbudget-staging',
@@ -72,4 +72,16 @@ test('protected API entry point gates new suite on existing checks and cleanup',
   assert.ok(gate<source.indexOf('process.exitCode = failures ? 1 : 0;'));
   assert.equal(source.match(/await runAccountConcurrency\(\);/g)?.length,1);
   assert.match(source.slice(gate),/catch \{\s+failures\+\+;/);
+});
+
+test('deadline is bounded and unresolved client teardown requests recovery before session cleanup',async()=>{
+  await assert.rejects(bounded(()=>new Promise(()=>{}),10),/deadline/);
+  const h=harness('success');
+  h.options.teardownMs=10;
+  h.options.fixture.preserveForRecovery=()=>h.events.push('preserve');
+  h.options.open=async()=>({close:()=>new Promise(()=>{})});
+  await assert.rejects(executeAccountConcurrency(h.options),/cleanup failed/);
+  assert.equal(h.events.filter(x=>x==='preserve').length,3);
+  assert.equal(h.events.at(-1),'fixture close');
+  assert.deepEqual(h.reports,[]);
 });

@@ -29,7 +29,7 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
   const sessions = [];
   const fixtures = new Map();
   let owner, peer, witness, ready = false, started = false, closed = false;
-  let closing;
+  let closing, preserveRows = false;
   const pending = new Set();
   const latest = new Map();
   const acceptedSessionIds = new Map();
@@ -158,6 +158,9 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     }
   }
 
+  // An uncertain external mutation cannot be proven safe by a subsequent read.
+  function preserveForRecovery() { preserveRows = true; }
+
   function close() {
     if (!closing) {
       closed = true;
@@ -171,7 +174,9 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     await Promise.allSettled([...pending]);
     let failed = false;
     try {
-      if (ready) {
+      if (preserveRows) {
+        failed = true;
+      } else if (ready) {
         const cleanup = await verifiedCleanupSession(owner, () => signIn('A'));
         // Account-only fixtures must never acquire dependent records. Do not delete
         // unrelated budgets, rules or categories to force account removal.
@@ -219,7 +224,7 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     }
   }
 
-  return { start, seed, close, observeSession };
+  return { start, seed, close, observeSession, preserveForRecovery };
 }
 
 // Each session gets its own storage partition. Always close every acquired context.
