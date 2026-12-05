@@ -139,3 +139,26 @@ test('two account contexts must reload after a conflicting edit; other owners ar
   await assert.rejects(updateAccount(bob, 'bob', a1, 'checking', { name: 'Other' }), /another device/);
   assert.equal(store.account('bob', 'checking'), undefined);
 });
+
+test('account conflict recovery preserves remote fields and rejects stale operations after removal', async () => {
+  const store = isolatedCloud(), a = store.connect('alice'), other = store.connect('alice'), b = store.connect('bob');
+  assert.deepEqual(await loadOrSeedAccounts(a, 'alice'), []);
+  assert.deepEqual(await loadOrSeedAccounts(b, 'bob'), []);
+  await createAccount(a, 'alice', [], 'Checking', 'checking');
+  await createAccount(b, 'bob', [], 'Independent checking', 'checking');
+  const stale = await loadOrSeedAccounts(a, 'alice');
+  await updateAccount(other, 'alice', await loadOrSeedAccounts(other, 'alice'), 'checking', { included: false });
+  await assert.rejects(updateAccount(a, 'alice', stale, 'checking', { name: 'Retry name' }), /another device/);
+  const fresh = await loadOrSeedAccounts(a, 'alice');
+  assert.equal(fresh[0].included, false);
+  await updateAccount(a, 'alice', fresh, 'checking', { name: 'Retry name' });
+  assert.equal(store.account('alice', 'checking').name, 'Retry name');
+  assert.equal(store.account('alice', 'checking').included, false);
+  const beforeDelete = await loadOrSeedAccounts(a, 'alice');
+  await deleteAccount(other, 'alice', await loadOrSeedAccounts(other, 'alice'), 'checking', {});
+  await assert.rejects(updateAccount(a, 'alice', beforeDelete, 'checking', { included: true }), /another device/);
+  await assert.rejects(deleteAccount(a, 'alice', beforeDelete, 'checking', {}), /another device/);
+  assert.deepEqual(await loadOrSeedAccounts(a, 'alice'), []);
+  assert.equal(store.account('bob', 'checking').name, 'Independent checking');
+  assert.equal(store.account('bob', 'checking').included, true);
+});

@@ -33,3 +33,7 @@ Targeted repeat command after building staging: `npx playwright test -g 'desktop
 Issue #55 also requires the protected credentialed recurring-date and January planning reload cases on both interfaces. Mocked coverage and PR test discovery are not live or deployed-site acceptance; see [live staging tests](live-staging-tests.md).
 
 Protected release acceptance also checks visible January opening balance independently in desktop KPI and mobile Plan month strip. The target year is seeded empty with a run marker for safe cleanup; first-save insertion is covered by existing mocked scenarios, not claimed as credentialed coverage.
+
+## Account revision concurrency (#60 Phase 2A)
+
+Credential-free desktop and mobile account-manager cases exercise stale rename, inclusion and deletion through their distinct controls, verify the conflict status and unchanged remote row, reload the authoritative catalog, then retry successfully. Additional scenarios delay a committed mock mutation response across the auth owner-switch callback and assert the incoming owner catalog and status are not overwritten. Tests explicitly seed synthetic accounts after an empty baseline; no real Auth or database requests. Unit coverage includes a deletion race after the revision preflight and cross-context recovery after stale edits/removal. Real Supabase concurrency remains Phase 2B. Pending owner-switch control readiness is a separate investigation if a stale disabled state is reproduced.

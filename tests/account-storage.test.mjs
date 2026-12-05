@@ -251,3 +251,26 @@ test('concurrent recurring reference FK violation aborts account delete without 
   assert.equal(fixture.rows.length, 1);
   assert.equal(fixture.rows[0].id, 'custom');
 });
+
+test('account deletion CAS rejects a revision change after preflight and permits a fresh retry', async () => {
+  const { deleteAccount } = await import('../scripts/account-storage.mjs');
+  let race = true;
+  const fixture = versionedAccountClient([savedAccount()], ({ rows, kind }) => {
+    assert.equal(kind, 'delete');
+    if (race) {
+      race = false;
+      Object.assign(rows[0], { name: 'Remote rename', included: false, updated_at: '2026-11-02T00:00:00.000Z' });
+    }
+  });
+  await assert.rejects(deleteAccount(fixture.client, 'user-1', [priorAccount()], 'custom', {}), /another device/);
+  assert.deepEqual(fixture.operations[0], { kind: 'delete', filters: {
+    user_id: 'user-1', id: 'custom', updated_at: '2026-11-01T00:00:00.000Z'
+  }, affected: 0 });
+  assert.equal(fixture.rows[0].name, 'Remote rename');
+  assert.equal(fixture.rows[0].included, false);
+  const fresh = await loadOrSeedAccounts(fixture.client, 'user-1');
+  assert.equal(fresh[0].updatedAt, '2026-11-02T00:00:00.000Z');
+  await deleteAccount(fixture.client, 'user-1', fresh, 'custom', {});
+  assert.equal(fixture.operations[1].affected, 1);
+  assert.equal(fixture.rows.length, 0);
+});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2A: extend credential-free account revision regressions for desktop/mobile stale mutations, reload/retry, owner-switch responses and conditional deletion races. No application, database or protected credential changes.
+
 - PR #98 Phase 3E: replace mutable PR API enumeration with immutable Git revision checks and reject duplicate records and file-mode changes.
 
 - PR #98 Phase 3D: separate PostgreSQL classification, disposable database execution and required result reporting; preserve all database contracts and fail on unexpected skips. No application or production changes.

@@ -1,3 +1,4 @@
+import { staleAccountRecovery, switchDuringAccountMutation } from './account-concurrency-fixture.js';
 import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot, recurringRuleSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
@@ -1219,5 +1220,34 @@ for (const entry of ['/app/index.html', '/rollover-budget-app.html']) {
     await page.goto(entry + '?page=settings');
     await expect(page).toHaveURL(home);
     await expect(page.locator('#incomeBody')).toHaveCount(0);
+  });
+}
+
+for (const action of ['rename', 'included', 'remove']) {
+  test('mobile account ' + action + ' rejects stale revision and succeeds after reload', async ({ page }) => {
+    await staleAccountRecovery(page, {
+      openManager: async () => {
+        await page.locator('#mobileMenuButton').click();
+        await expect(page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]')).toBeInViewport();
+        await page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]').click();
+        await page.locator('#mobileSettingsMenu button').filter({ hasText: 'Budget Accounts' }).click();
+      },
+      manager: page.locator('#mobileSettingsAccounts'),
+      status: page.locator('#mobileAccountsStatus'),
+      action,
+      confirmRemove: () => queueBrandedResponse(page)
+    });
+  });
+
+  test('mobile pending account ' + action + ' response cannot publish previous owner state', async ({ page }) => {
+    await switchDuringAccountMutation(page, action);
+    await page.locator('#mobileMenuButton').click();
+    await expect(page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]')).toBeInViewport();
+    await page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]').click();
+    await page.locator('#mobileSettingsMenu button').filter({ hasText: 'Budget Accounts' }).click();
+    const manager = page.locator('#mobileSettingsAccounts');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-b"]')).toContainText('Independent checking');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-a"]')).toHaveCount(0);
+    await expect(page.locator('#mobileAccountsStatus')).toHaveText('');
   });
 }
