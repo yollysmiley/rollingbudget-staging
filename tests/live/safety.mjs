@@ -1,5 +1,6 @@
-export function requiredSettings(env) {
+export function requiredSettings(env, release = false) {
   const names = ['STAGING_PUBLISHABLE_KEY', 'STAGING_TEST_A_EMAIL', 'STAGING_TEST_A_PASSWORD', 'STAGING_TEST_B_EMAIL', 'STAGING_TEST_B_PASSWORD'];
+  if (release) names.push('STAGING_TEST_C_EMAIL', 'STAGING_TEST_C_PASSWORD');
   if (names.some(name => !env[name])) throw new Error('Missing live-test settings');
   if (!env.STAGING_PUBLISHABLE_KEY.startsWith('sb_publishable_')) throw new Error('Staging publishable key required');
   return Object.fromEntries(names.map(name => [name, env[name]]));
@@ -111,4 +112,40 @@ export async function withReleaseContext(create, execute, currentStage, recordFa
       }
     }
   }
+}
+
+export function fixtureRoles(title) {
+  if (title === 'desktop credentialed recurring dates and January planning survive reload' ||
+      title === 'mobile credentialed recurring dates and January planning survive reload') return ['C'];
+  if (title === 'authenticated cloud save survives a fresh browser context') return ['A'];
+  if ([
+    'account switching loads only the selected account budget',
+    'UI logout clears the signed-in budget before another account is loaded',
+    'authenticated mobile navigation and owner isolation survive reload',
+    'desktop recurring manager logout discards private form and budget state',
+    'mobile recurring manager logout discards private form and budget state',
+    'UI logout propagates to another tab without retaining account budget'
+  ].includes(title)) return ['A', 'B'];
+  throw new Error('Unknown authenticated scenario role');
+}
+
+export function credentialForRole(settings, role) {
+  if (!['A', 'B', 'C'].includes(role)) throw new Error('Unknown fixture credential role');
+  const email = settings['STAGING_TEST_' + role + '_EMAIL'];
+  const password = settings['STAGING_TEST_' + role + '_PASSWORD'];
+  if (!email || !password) throw new Error('Missing fixture role credentials');
+  return { email, password };
+}
+
+export function assertDistinctFixtureOwners(sessions) {
+  const ids = [...sessions.values()].map(session => session?.user?.id);
+  if (!ids.length || ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) {
+    throw new Error('Fixture identities must be distinct');
+  }
+}
+
+// Only selected, preflight-approved sessions that attempted fixture creation may delete.
+export function mayCleanupFixture(account, selected, eligible, attempted) {
+  return !!account?.user?.id && selected.includes(account) &&
+    eligible.has(account.user.id) && attempted.has(account.user.id);
 }
