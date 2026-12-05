@@ -1,4 +1,4 @@
-import { staleAccountRecovery, switchDuringAccountMutation } from './account-concurrency-fixture.js';
+import { staleAccountRecovery, switchDuringAccountMutation, overlappingAccountMutations, resetAccountEditorsAcrossOwners } from './account-concurrency-fixture.js';
 import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot, recurringRuleSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
@@ -1475,3 +1475,22 @@ for (const action of ['rename', 'included', 'remove']) {
     await expect(page.locator('#desktopAccountsStatus')).toHaveText('');
   });
 }
+
+for (const returnToA of [false, true]) {
+  test('desktop obsolete account response cannot unlock a newer mutation ' + (returnToA ? 'after A-B-A' : 'after A-B'), async ({ page }) => {
+    await overlappingAccountMutations(page, {
+      returnToA, manager: page.locator('#desktopAccountsManager'), status: page.locator('#desktopAccountsStatus'),
+      openManager: async () => {
+      await page.locator('#desktopSettingsButton').click();
+      }
+    });
+  });
+}
+test('desktop account editors reset on owner change and return', async ({ page }) => {
+  await resetAccountEditorsAcrossOwners(page, {
+    manager: page.locator('#desktopAccountsManager'),
+    openManager: async () => {
+      await page.locator('#desktopSettingsButton').click();
+    }
+  });
+});

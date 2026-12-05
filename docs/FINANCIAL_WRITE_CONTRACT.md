@@ -37,3 +37,7 @@ Status: staging implementation in progress. This contract governs budgets, accou
 Review and update the existing node unit, browser, live staging integration, RLS/security, and build checks for each touched module before committing; use isolated synthetic owners and empty account lists. Test desktop and mobile navigation/editing separately. Run required CI on every staging PR; run credentialed multi-context tests when the workflow and test secrets are available. Never close #52 until every criterion above is covered by passing tests, and do not merge without user approval.
 
 This document complements, rather than replaces, the actual database RLS policies. A disposable PostgreSQL migration replay does not validate authenticated Data API isolation.
+
+## Account interaction lifecycle (#60)
+
+Account manager mutations are bound to the current authenticated owner, auth-boundary epoch and unique operation object. Owner changes and sign-out invalidate the old operation and reset the account editor and busy state. A delayed response can neither publish account data or errors nor release a newer operation's lock, including A-B-A switches. The existing owner/revision CAS service remains authoritative; this lifecycle guard does not cancel requests already sent to the server. Pending deletion confirmations are ignored across an auth boundary. The incoming account catalog still gates edits. Broader initialization/migration concurrency remains tracked in #100.

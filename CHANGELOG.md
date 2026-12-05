@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2A: fix account-manager busy and editor lifecycle across auth boundaries using session epochs and operation identities; preserve owner-scoped CAS, reject obsolete completion/confirmation, and add desktop/mobile overlapping and A-B-A regressions. No schema or production changes.
+
 - Issue #60 Phase 2A review: correct rejected checkbox interaction, assert incoming-owner control readiness, cover delayed rejected mutation responses and restore mock client during teardown. Test-only changes pending CI; application fixes require separate approval.
 
 - Issue #60 Phase 2A: extend credential-free account revision regressions for desktop/mobile stale mutations, reload/retry, owner-switch responses and conditional deletion races. No application, database or protected credential changes.

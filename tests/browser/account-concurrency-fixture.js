@@ -161,3 +161,125 @@ export async function switchDuringAccountMutation(page, action, outcome = 'commi
     });
   }
 }
+
+// Hold separate response promises for two operations. Release the obsolete one
+// while the current session is still busy, including a return to the same owner.
+export async function overlappingAccountMutations(page, { returnToA, manager, openManager, status }) {
+  await seedConcurrencyAccount(page, true);
+  const ownerA = 'browser-test-owner', ownerB = 'browser-test-other-owner';
+  const switchOwner = async owner => {
+    await page.evaluate(id => window.__mockSwitchAuthUser({ id, email: id + '@example.invalid' }), owner);
+    await expect(page.locator('html')).toHaveClass(/budget-authenticated/);
+    await expect.poll(() => page.evaluate(() => ({ owner: currentUser?.id, ready: accountReadyOwner })))
+      .toEqual({ owner, ready: owner });
+  };
+  try {
+    await page.evaluate(() => {
+      const original = supabaseClient.from;
+      window.__overlapOriginal = original;
+      window.__overlapReleases = [];
+      supabaseClient.from = table => {
+        const query = original.call(supabaseClient, table);
+        if (table !== 'budget_accounts') return query;
+        const update = query.update.bind(query);
+        query.update = (...args) => {
+          const mutation = update(...args);
+          const select = mutation.select.bind(mutation);
+          mutation.select = (...fields) => {
+            const index = window.__overlapReleases.length;
+            // Obsolete A returns a conflict; the newer operation really commits.
+            const result = index === 0 ? { data: [], error: null } : select(...fields);
+            return new Promise((resolve, reject) => {
+              let released = false;
+              window.__overlapReleases.push(() => {
+                if (released) return;
+                released = true;
+                Promise.resolve(result).then(resolve, reject);
+              });
+            });
+          };
+          return mutation;
+        };
+        return query;
+      };
+      window.__obsoleteAccountWrite = runAccountAction('rename', 'concurrency-a', 'Obsolete name');
+    });
+    await expect.poll(() => page.evaluate(() => window.__overlapReleases.length)).toBe(1);
+    await switchOwner(ownerB);
+    if (returnToA) await switchOwner(ownerA);
+    const id = returnToA ? 'concurrency-a' : 'concurrency-b';
+    const initialName = returnToA ? 'Original checking' : 'Independent checking';
+    await openManager();
+    const row = manager.locator('.account-manager-row[data-account-id="' + id + '"]');
+    await expect(row).toContainText(initialName);
+    await expect(row.locator('[data-account-action="rename"]')).toBeEnabled();
+    await row.locator('[data-account-action="rename"]').click();
+    await row.locator('input[name="accountName"]').fill('Current session checking');
+    await row.locator('[data-account-rename-form] button[type="submit"]').click();
+    await expect.poll(() => page.evaluate(() => window.__overlapReleases.length)).toBe(2);
+    await page.evaluate(async () => {
+      window.__overlapReleases[0]();
+      await window.__obsoleteAccountWrite;
+    });
+    expect(await page.evaluate(() => ({ busy: accountsBusy, message: accountsMessage,
+      accounts: budgetAccounts.map(a => [a.id, a.name]) })))
+      .toEqual({ busy: true, message: '', accounts: [[id, initialName]] });
+    await expect(row.locator('[data-account-action="included"]')).toBeDisabled();
+    await expect(row.locator('[data-account-action="remove"]')).toBeDisabled();
+    await expect(manager.locator('[data-account-action="start-create"]')).toBeDisabled();
+    await expect(status).toHaveText('');
+    // A duplicate action must remain blocked while the current write is held.
+    await page.evaluate(id => runAccountAction('included', id, false), id);
+    expect(await page.evaluate(() => window.__overlapReleases.length)).toBe(2);
+    await page.evaluate(() => window.__overlapReleases[1]());
+    await expect(status).toContainText('Account changes saved.');
+    await expect(row).toContainText('Current session checking');
+    await expect(row.locator('[data-account-action="rename"]')).toBeEnabled();
+    await expect(row.locator('[data-account-action="included"]')).toBeChecked();
+    const rows = await page.evaluate(() => JSON.parse(sessionStorage.getItem('__mock_account_rows')));
+    expect(rows).toHaveLength(2);
+    const changed = rows.find(a => a.id === id);
+    expect(changed.name).toBe('Current session checking');
+    expect(changed.included).toBe(true);
+    expect(Date.parse(changed.updated_at)).toBeGreaterThan(Date.parse('2026-11-01T00:00:00.000Z'));
+    const untouched = rows.find(a => a.id !== id);
+    expect(untouched.name).toBe(returnToA ? 'Independent checking' : 'Original checking');
+    expect(untouched.updated_at).toBe('2026-11-01T00:00:00.000Z');
+  } finally {
+    await page.evaluate(async () => {
+      try {
+        for (const release of window.__overlapReleases || []) release();
+        if (window.__overlapReleases?.length) await window.__obsoleteAccountWrite;
+        // The newer UI operation may still be completing its authoritative reload.
+      } finally {
+        if (window.__overlapOriginal) supabaseClient.from = window.__overlapOriginal;
+        delete window.__overlapOriginal;
+        delete window.__overlapReleases;
+        delete window.__obsoleteAccountWrite;
+      }
+    });
+  }
+}
+
+export async function resetAccountEditorsAcrossOwners(page, { manager, openManager }) {
+  await seedConcurrencyAccount(page, true);
+  await openManager();
+  const row = manager.locator('.account-manager-row[data-account-id="concurrency-a"]');
+  await row.locator('[data-account-action="rename"]').click();
+  await row.locator('input[name="accountName"]').fill('Private unfinished name');
+  await manager.locator('[data-account-action="start-create"]').click();
+  await manager.locator('[data-account-form] input[name="accountName"]').fill('Private unfinished account');
+  await expect(manager.locator('[data-account-form]')).toBeVisible();
+  await expect(row.locator('[data-account-rename-form]')).toBeVisible();
+  for (const owner of ['browser-test-other-owner', 'browser-test-owner']) {
+    await page.evaluate(id => window.__mockSwitchAuthUser({ id, email: id + '@example.invalid' }), owner);
+    await expect(page.locator('html')).toHaveClass(/budget-authenticated/);
+    await expect.poll(() => page.evaluate(() => ({ owner: currentUser?.id, ready: accountReadyOwner,
+      editing: accountEditingId, creating: accountCreateOpen, included: accountCreateIncluded, message: accountsMessage })))
+      .toEqual({ owner, ready: owner, editing: null, creating: false, included: true, message: '' });
+    await openManager();
+    await expect(manager.locator('[data-account-form]')).toHaveCount(0);
+    await expect(manager.locator('[data-account-rename-form]')).toHaveCount(0);
+    await expect(manager).not.toContainText('Private unfinished');
+  }
+}

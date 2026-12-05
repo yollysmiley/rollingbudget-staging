@@ -1,4 +1,4 @@
-import { staleAccountRecovery, switchDuringAccountMutation } from './account-concurrency-fixture.js';
+import { staleAccountRecovery, switchDuringAccountMutation, overlappingAccountMutations, resetAccountEditorsAcrossOwners } from './account-concurrency-fixture.js';
 import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot, recurringRuleSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
@@ -1274,3 +1274,28 @@ for (const action of ['rename', 'included', 'remove']) {
     await expect(page.locator('#mobileAccountsStatus')).toHaveText('');
   });
 }
+
+for (const returnToA of [false, true]) {
+  test('mobile obsolete account response cannot unlock a newer mutation ' + (returnToA ? 'after A-B-A' : 'after A-B'), async ({ page }) => {
+    await overlappingAccountMutations(page, {
+      returnToA, manager: page.locator('#mobileSettingsAccounts'), status: page.locator('#mobileAccountsStatus'),
+      openManager: async () => {
+      await page.locator('#mobileMenuButton').click();
+      await expect(page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]')).toBeInViewport();
+      await page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]').click();
+      await page.locator('#mobileSettingsMenu button').filter({ hasText: 'Budget Accounts' }).click();
+      }
+    });
+  });
+}
+test('mobile account editors reset on owner change and return', async ({ page }) => {
+  await resetAccountEditorsAcrossOwners(page, {
+    manager: page.locator('#mobileSettingsAccounts'),
+    openManager: async () => {
+      await page.locator('#mobileMenuButton').click();
+      await expect(page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]')).toBeInViewport();
+      await page.locator('.mobile-sidebar-nav [data-mobile-tab="settings"]').click();
+      await page.locator('#mobileSettingsMenu button').filter({ hasText: 'Budget Accounts' }).click();
+    }
+  });
+});

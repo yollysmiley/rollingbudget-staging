@@ -37,3 +37,22 @@ test('account-aware budget totals are calculated only after accounts load', () =
   assert.match(html, /accountBudgetModule\.computeAccountBudget\(db\[yrKey\], budgetAccounts\)/);
   assert.match(html, /accountStatus\('Account changes saved\.'\);\s*render\(\)/);
 });
+
+test('account mutation publication and lock release are bound to operation identity and auth epoch', () => {
+  const code = html.slice(html.indexOf('async function runAccountAction('), html.indexOf("document.addEventListener('submit'", html.indexOf('async function runAccountAction(')));
+  assert.match(code, /const operation = \{ owner, epoch: accountSessionEpoch \}/);
+  assert.match(code, /activeAccountMutation === operation && accountSessionMatches\(owner, operation\.epoch\)/);
+  assert.equal((code.match(/if \(!isCurrent\(\)\) return;/g) || []).length, 2);
+  assert.match(code, /if \(isCurrent\(\)\) \{\s*accountStatus/);
+  assert.match(code, /finally \{[\s\S]*if \(activeAccountMutation === operation\) \{\s*activeAccountMutation = null;\s*accountsBusy = false;/);
+});
+test('auth boundaries invalidate account interactions and pending deletion confirmation', () => {
+  const reset = html.slice(html.indexOf('function resetAccountInteraction()'), html.indexOf('function accountSessionMatches('));
+  for (const assignment of ['accountSessionEpoch++', 'activeAccountMutation = null', 'accountsBusy = false',
+    "accountsMessage = ''", 'accountCreateOpen = false', 'accountCreateIncluded = true', 'accountEditingId = null']) {
+    assert.ok(reset.includes(assignment), assignment);
+  }
+  const auth = html.slice(html.indexOf('supabaseClient.auth.onAuthStateChange('), html.indexOf('document.getElementById("authBtn").textContent = "Sign Out"'));
+  assert.equal((auth.match(/resetAccountInteraction\(\)/g) || []).length, 2);
+  assert.match(html, /if \(confirmed && accountSessionMatches\(owner, epoch\)\) void runAccountAction\('remove', id\)/);
+});
