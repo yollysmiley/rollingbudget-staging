@@ -32,6 +32,7 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
   let closing;
   const pending = new Set();
   const latest = new Map();
+  const acceptedSessionIds = new Map();
   function track(action) {
     const promise = Promise.resolve().then(action);
     pending.add(promise);
@@ -75,6 +76,7 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     const id = sessionIdentity(session);
     if (latest.has(id)) throw new Error('Duplicate account fixture session');
     latest.set(id, session);
+    acceptedSessionIds.set(session, id);
     return session;
   }
 
@@ -195,11 +197,12 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
       }
     } catch { failed = true; }
     finally {
-      // Revoke each distinct session, not each owner, including partially acquired sessions.
+      // Only an accepted auth response may be replaced by its observed refresh.
+      // Rejected responses retain their own token even if they claim an accepted ID.
       const tokens = new Set();
       const revocations = sessions.map(original => {
-        try { return latest.get(sessionIdentity(original)) || original; }
-        catch { return original; }
+        const id = acceptedSessionIds.get(original);
+        return id === undefined ? original : latest.get(id) || original;
       });
       for (const session of revocations) {
         if (tokens.has(session.access_token)) continue;

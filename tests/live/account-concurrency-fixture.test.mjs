@@ -42,6 +42,7 @@ function setup(options = {}) {
     if (url.pathname === '/auth/v1/logout') {
       assert.equal(url.searchParams.get('scope'), 'local');
       if (options.logoutFailure) return reply({}, 500);
+      calls.push(['logout', token]);
       active.delete(token);
       return reply({});
     }
@@ -112,7 +113,7 @@ test('duplicate owner identity refuses preflight and revokes sessions', async ()
   const s = setup({ duplicate: true });
   await assert.rejects(s.fixture.start(), /authentication failed/);
   await s.fixture.close();
-  assert.deepEqual(s.calls.filter(c => c[0] !== 'auth'), []);
+  assert.deepEqual(s.calls.filter(c => !['auth', 'logout'].includes(c[0])), []);
   assert.equal(s.active.size, 0);
 });
 
@@ -209,15 +210,69 @@ test('fixture rejects other destinations before transport and requires explicit 
   assert.deepEqual(s.calls, []);
 });
 
-test('partial authentication, duplicate sessions and malformed preflight fail closed', async () => {
-  for (const options of [{ authFailure: 2 }, { duplicateSession: true }, { duplicateToken: true }, { duplicateRefresh: true }, { malformed: true }]) {
-    const s = setup(options);
-    await assert.rejects(s.fixture.start());
-    await assert.rejects(s.fixture.seed(), /not authorized/);
-    await s.fixture.close();
-    assert.equal(s.active.size, 0);
-    assert.deepEqual(writes(s), []);
-  }
+test('partial authentication revokes acquired tokens without writes', async () => {
+  const s = setup({ authFailure: 2 });
+  await assert.rejects(s.fixture.start());
+  await assert.rejects(s.fixture.seed(), /not authorized/);
+  const acquired = [...s.active.keys()];
+  assert.equal(acquired.length, 1);
+  await s.fixture.close();
+  assert.equal(s.active.size, 0);
+  assert.deepEqual(writes(s), []);
+  assert.deepEqual(s.codes, ['FIXTURE_AUTH_FAILED']);
+  assert.deepEqual(s.calls.filter(c => c[0] === 'logout').map(c => c[1]), acquired);
+});
+
+test('duplicate session identity revokes both distinct acquired tokens', async () => {
+  const s = setup({ duplicateSession: true });
+  await assert.rejects(s.fixture.start());
+  await assert.rejects(s.fixture.seed(), /not authorized/);
+  const acquired = [...s.active.keys()];
+  assert.equal(acquired.length, 2);
+  await s.fixture.close();
+  assert.equal(s.active.size, 0);
+  assert.deepEqual(writes(s), []);
+  assert.deepEqual(s.codes, ['FIXTURE_AUTH_FAILED']);
+  assert.deepEqual(s.calls.filter(c => c[0] === 'logout').map(c => c[1]), acquired);
+});
+
+test('duplicate access token is revoked exactly once', async () => {
+  const s = setup({ duplicateToken: true });
+  await assert.rejects(s.fixture.start());
+  await assert.rejects(s.fixture.seed(), /not authorized/);
+  const acquired = [...s.active.keys()];
+  assert.equal(acquired.length, 1);
+  await s.fixture.close();
+  assert.equal(s.active.size, 0);
+  assert.deepEqual(writes(s), []);
+  assert.deepEqual(s.codes, ['FIXTURE_AUTH_FAILED']);
+  assert.deepEqual(s.calls.filter(c => c[0] === 'logout').map(c => c[1]), acquired);
+});
+
+test('duplicate refresh token rejects setup and revokes all access tokens', async () => {
+  const s = setup({ duplicateRefresh: true });
+  await assert.rejects(s.fixture.start());
+  await assert.rejects(s.fixture.seed(), /not authorized/);
+  const acquired = [...s.active.keys()];
+  assert.equal(acquired.length, 3);
+  await s.fixture.close();
+  assert.equal(s.active.size, 0);
+  assert.deepEqual(writes(s), []);
+  assert.deepEqual(s.codes, ['FIXTURE_AUTH_FAILED']);
+  assert.deepEqual(s.calls.filter(c => c[0] === 'logout').map(c => c[1]), acquired);
+});
+
+test('malformed preflight rejects setup and revokes all acquired tokens', async () => {
+  const s = setup({ malformed: true });
+  await assert.rejects(s.fixture.start());
+  await assert.rejects(s.fixture.seed(), /not authorized/);
+  const acquired = [...s.active.keys()];
+  assert.equal(acquired.length, 3);
+  await s.fixture.close();
+  assert.equal(s.active.size, 0);
+  assert.deepEqual(writes(s), []);
+  assert.deepEqual(s.codes, ['FIXTURE_PREFLIGHT_FAILED']);
+  assert.deepEqual(s.calls.filter(c => c[0] === 'logout').map(c => c[1]), acquired);
 });
 
 test('refreshed session is revoked using latest token and identity substitution is rejected', async () => {
@@ -230,6 +285,9 @@ test('refreshed session is revoked using latest token and identity substitution 
   s.fixture.observeSession(owner, current);
   await s.fixture.close();
   assert.equal(s.active.size, 0);
+  const revoked = s.calls.filter(c => c[0] === 'logout').map(c => c[1]);
+  assert.ok(revoked.includes(current.access_token));
+  assert.ok(!revoked.includes(owner.access_token));
 });
 
 test('logout failure is reported and repeated close retains failure', async () => {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2B.1 F-03A: preserve rejected authentication tokens for cleanup independently of accepted session identity and observed refresh; split negative-path regressions and assert exact revocation attempts and zero remaining active synthetic tokens.
+
 - Issue #60 Phase 2B.1 review F-01–F-06: serialize fixture close against pending setup, constrain destinations and redirects, correlate session IDs and observe refreshed tokens, configure separate browser viewports, distinguish scenario diagnostics and expand failure-path regressions.
 
 - Issue #60 Phase 2B.1: add isolated account-only concurrency fixture infrastructure, independent same-owner sessions, distinct read-only witness, four-table empty preflight, exact revision-scoped cleanup and credential-free safety regressions. Extend live syntax preflight; no application, schema, workflow or production changes. Protected concurrency scenarios remain pending.
