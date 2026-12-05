@@ -66,6 +66,7 @@ export function rejected(result, method = null, revision = null) {
 }
 export async function newAccount(fixture, devices) {
   const state=inventory(devices);
+  await Promise.all(devices.slice(0,2).map(device=>catalog(device)));
   const item = await fixture.seed();
   assert.ok(!state.has(item.id));
   state.set(item.id,null);

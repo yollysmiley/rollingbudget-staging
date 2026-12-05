@@ -201,3 +201,12 @@ test('complete fixture inventory rejects unexpected, missing, duplicate and coll
   }
   assert.doesNotThrow(()=>assertInventory([{...first,included:false},second],expected,'a'));
 });
+
+test('unexpected owner inventory prevents another fixture insertion',async()=>{
+  const suite=syntheticSuite();
+  await runSequential(suite);
+  const existing=suite.rows.length;
+  suite.rows.push({id:'unexpected',user_id:'a',name:'Unexpected',included:true,updated_at:'2026-12-05T00:00:00.000Z'});
+  await assert.rejects(runRaces(suite),/scenario failed/);
+  assert.equal(suite.rows.length,existing+1);
+});

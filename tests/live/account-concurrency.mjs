@@ -75,14 +75,21 @@ export async function executeAccountConcurrency({ fixture, open, report, recordF
 }
 
 export async function openDevice(browser, session, witness, foreignOwner, key, assets) {
-  const context = await browser.newContext({ serviceWorkers:'block', locale:'en-US' });
+  const opening = browser.newContext({ serviceWorkers:'block', locale:'en-US' });
+  let context;
+  try { context = await bounded(() => opening); }
+  catch {
+    opening.then(late => late.close()).catch(()=>{});
+    throw new Error('Account probe context deadline');
+  }
   const barrier = createMutationBarrier();
   const allowed = new Map(), pending = new Set();
   const owner = session.user.id, token = session.access_token;
   let sdkLoaded = false, routeFailed = false, closed = false, uncertain = false;
   try {
-    await context.route('**/*',async route => {
+    await bounded(() => context.route('**/*',async route => {
       try {
+        if (closed || uncertain) throw new Error('Account probe inactive');
         const request = route.request(), url = new URL(request.url());
         if (url.origin === LOCAL && url.pathname === '/' && !url.search && request.method()==='GET') {
           return await route.fulfill({ contentType:'text/html', body:'<!doctype html><meta charset="utf-8"><script src="'+SDK+'"></script>',
@@ -111,15 +118,16 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
         routeFailed = true;
         try { await route.abort(); } catch {}
       }
-    });
-    const page = await context.newPage();
+    }));
+    const page = await bounded(() => context.newPage());
     await page.goto(LOCAL+'/',{waitUntil:'load',timeout:30000});
-    if (!await page.evaluate(()=>typeof window.supabase?.createClient==='function')) throw new Error('Existing Supabase SDK unavailable');
+    if (!await bounded(() => page.evaluate(()=>typeof window.supabase?.createClient==='function'))) throw new Error('Existing Supabase SDK unavailable');
     sdkLoaded = true;
-    await page.exposeBinding('__accountProbeHold',(source,spec)=>{
+    await bounded(() => page.exposeBinding('__accountProbeHold',(source,spec)=>{
       if (source.page!==page || source.frame!==page.mainFrame()) throw new Error('Unexpected account probe frame');
+      if (closed || uncertain) throw new Error('Account probe inactive');
       return barrier.hold(spec);
-    });
+    }));
     // Only access tokens enter the page; no persistence, refresh, or UI initialization.
     await bounded(() => page.evaluate(async options=>{
       const service=await import('/scripts/account-storage.mjs');
@@ -131,7 +139,7 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
     },{key,owner,token,witness,foreignOwner}));
     if(routeFailed) throw new Error('Account probe network setup failed');
     function track(action) {
-      if(closed) return Promise.reject(new Error('Account probe closed'));
+      if(closed || uncertain) return Promise.reject(new Error('Account probe closed'));
       const operation=bounded(action).catch(error => { uncertain=true; barrier.cancel(); throw error; });
       pending.add(operation);
       operation.then(()=>pending.delete(operation),()=>pending.delete(operation));
@@ -158,6 +166,7 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
       }
     };
   } catch {
+    closed=true;
     barrier.cancel();
     await bounded(() => context.close(), 20000);
     throw new Error('Account probe setup failed');
