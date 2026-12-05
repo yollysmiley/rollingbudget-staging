@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as service from '../../scripts/account-storage.mjs';
 import { createServiceProbe, checkProbeRequest } from './account-concurrency-client.mjs';
-import { runSequential } from './account-concurrency-scenarios.mjs';
+import { runSequential, runRaces } from './account-concurrency-scenarios.mjs';
+import { createMutationBarrier } from './account-concurrency-barrier.mjs';
 
 // Synthetic client implements only the query-builder transport used by the real service.
 // Protected execution uses the actual existing Supabase SDK instead.
@@ -87,4 +88,61 @@ test('probe rejects witness writes, unregistered accounts and unsafe request pre
   }
   assert.throws(()=>checkProbeRequest({url:base+'&updated_at=eq.2026-12-05T00:00:00.000Z',method:'PATCH',headers,
     body:{name:'unrelated',included:true,updated_at:'2026-12-05T00:00:00.001Z'}},context),/rejected/);
+});
+
+test('deterministic CAS races and simultaneous winners exercise actual service and zero-row responses',async()=>{
+  const gates = [createMutationBarrier(),createMutationBarrier(),createMutationBarrier()];
+  const suite = syntheticSuite({hooks:gates.map(g=>g.hold)});
+  suite.devices.forEach((device,i)=>{ device.arm=gates[i].arm; });
+  try {
+    await runSequential(suite);
+    await runRaces(suite);
+    assert.deepEqual(suite.reports.slice(4),[
+      ['PASS','ACCOUNT_CAS_READ_WRITE_RACE'],['PASS','ACCOUNT_COMPETING_MUTATIONS'],
+      ['PASS','ACCOUNT_WITNESS_ISOLATION']
+    ]);
+    assert.ok(suite.rows.length>4);
+    assert.equal(suite.requests.includes('POST'),false);
+  } finally { for(const gate of gates) gate.cancel(); }
+});
+
+test('witness read leakage fails closed instead of passing isolation',async()=>{
+  const gates = [createMutationBarrier(),createMutationBarrier(),createMutationBarrier()];
+  const suite = syntheticSuite({hooks:gates.map(g=>g.hold),leak:true});
+  suite.devices.forEach((device,i)=>{ device.arm=gates[i].arm; });
+  try {
+    await assert.rejects(runRaces(suite),/scenario failed/);
+    assert.deepEqual(suite.reports.at(-1),['FAIL','ACCOUNT_WITNESS_ISOLATION']);
+  } finally { for(const gate of gates) gate.cancel(); }
+});
+
+test('one-shot mutation barrier delays a matching request and rejects unexpected requests',async()=>{
+  const gate=createMutationBarrier(1000);
+  const spec={method:'PATCH',id:'fixture',revision:'r1'};
+  const ticket=gate.arm(spec);
+  let sent=false;
+  const held=gate.hold(spec).then(()=>{sent=true;});
+  await ticket.reached();
+  assert.equal(sent,false);
+  ticket.release();
+  await held;
+  assert.equal(sent,true);
+  const wrong=gate.arm(spec);
+  await assert.rejects(gate.hold({...spec,id:'other'}),/Unexpected/);
+  await assert.rejects(wrong.reached(),/not reached/);
+});
+
+test('mutation barrier bounds both missing and held requests and supports teardown',async()=>{
+  const spec={method:'DELETE',id:'fixture',revision:'r1'};
+  const gate=createMutationBarrier(10);
+  await assert.rejects(gate.arm(spec).reached(),/not reached/);
+  const ticket=gate.arm(spec);
+  const held=assert.rejects(gate.hold(spec),/timed out/);
+  await ticket.reached();
+  await held;
+  const fresh=gate.arm(spec);
+  const cancelled=assert.rejects(gate.hold(spec),/cancelled/);
+  await fresh.reached();
+  gate.cancel();
+  await cancelled;
 });

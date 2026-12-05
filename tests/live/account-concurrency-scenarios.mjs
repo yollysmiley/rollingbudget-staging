@@ -125,3 +125,101 @@ export async function runSequential({ fixture, devices, report }) {
   // The witness must remain empty even while fixtures exist for the primary owner.
   assert.deepEqual(await catalog(witness), []);
 }
+
+function deferredCall(device, operation, args) {
+  // Attach the rejection handler before waiting at the barrier.
+  return Promise.resolve().then(() => device.call(operation,args)).catch(() => ({
+    ok: false, kind: 'error', writes: []
+  }));
+}
+
+export async function runRaces({ fixture, devices, report }) {
+  const [a,b,witness] = devices;
+  await group('ACCOUNT_CAS_READ_WRITE_RACE', report, async () => {
+    for (const variant of ['rename','inclusion','delete']) {
+      const { item,before,first } = await newAccount(fixture,devices);
+      const method = variant === 'delete' ? 'DELETE' : 'PATCH';
+      const operation = variant === 'delete' ? 'remove' : 'update';
+      const stalePatch = variant === 'rename' ? { name:item.names[2] } : { included:false };
+      const winningPatch = variant === 'rename' ? { included:false } : { name:item.names[1] };
+      const ticket = a.arm({ method,id:item.id,revision:first.updatedAt });
+      const pending = deferredCall(a,operation,{ catalog:before[0],id:item.id,patch:stalePatch });
+      try {
+        await ticket.reached();
+        await update(b,before[1],item,winningPatch);
+        // A is blocked inside its mutation, so read the winner through B only.
+        const current = account(await catalog(b),item);
+        advanced(current,first,winningPatch);
+        ticket.release();
+        rejected(await pending,method,first.updatedAt);
+        await sameAccount(devices,item,current);
+        // A fresh retry must work while preserving the winner's other fields.
+        if (variant === 'delete') {
+          await remove(a,await catalog(a),item);
+          await absent(devices,item);
+        } else {
+          await update(a,await catalog(a),item,stalePatch);
+          advanced(await sameAccount(devices,item),current,stalePatch);
+        }
+      } finally {
+        ticket.cancel();
+        await pending;
+      }
+    }
+  });
+  await group('ACCOUNT_COMPETING_MUTATIONS', report, async () => {
+    for (const variant of ['rename-inclusion','delete-update']) {
+      const { item,before,first } = await newAccount(fixture,devices);
+      const opA = variant === 'delete-update' ? 'remove' : 'update';
+      const methodA = opA === 'remove' ? 'DELETE' : 'PATCH';
+      const patchA = { name:item.names[1] }, patchB = { included:false };
+      const gateA = a.arm({ method:methodA,id:item.id,revision:first.updatedAt });
+      let gateB, one, two;
+      try {
+        gateB = b.arm({ method:'PATCH',id:item.id,revision:first.updatedAt });
+        one = deferredCall(a,opA,{ catalog:before[0],id:item.id,patch:patchA });
+        two = deferredCall(b,'update',{ catalog:before[1],id:item.id,patch:patchB });
+        await Promise.all([gateA.reached(),gateB.reached()]);
+        gateA.release();
+        gateB.release();
+        const results = await Promise.all([one,two]);
+        assert.equal(results.filter(result=>result.ok).length,1);
+        const winner = results[0].ok ? 0 : 1;
+        const methods = [methodA,'PATCH'];
+        mutationEvidence(results[winner],methods[winner],first.updatedAt,1);
+        rejected(results[1-winner],methods[1-winner],first.updatedAt);
+        if (winner === 0 && opA === 'remove') await absent(devices,item);
+        else advanced(await sameAccount(devices,item),first,winner === 0 ? patchA : patchB);
+      } finally {
+        gateA.cancel();
+        gateB?.cancel();
+        await Promise.allSettled([one,two].filter(Boolean));
+      }
+    }
+    const { item,before,first } = await newAccount(fixture,devices);
+    await update(a,before[0],item,{ name:item.names[1],included:false });
+    const intermediate = await sameAccount(devices,item);
+    advanced(intermediate,first,{ name:item.names[1],included:false });
+    await update(a,await catalog(a),item,{ name:first.name,included:first.included });
+    const restored = await sameAccount(devices,item);
+    advanced(restored,intermediate,{ name:first.name,included:first.included });
+    rejected(await b.call('update',{ catalog:before[1],id:item.id,patch:{ name:item.names[2] } }));
+    await sameAccount(devices,item,restored);
+  });
+  await group('ACCOUNT_WITNESS_ISOLATION',report,async () => {
+    const { item,before,first } = await newAccount(fixture,devices);
+    const check = async () => {
+      assert.deepEqual(await catalog(witness),[]);
+      const foreign = await witness.call('foreign',{ id:item.id });
+      assert.deepEqual(successful(foreign),[]);
+      assert.deepEqual(foreign.writes,[]);
+    };
+    await check();
+    await update(a,before[0],item,{ name:item.names[1],included:false });
+    advanced(await sameAccount(devices,item),first,{ name:item.names[1],included:false });
+    await check();
+    await remove(b,await catalog(b),item);
+    await absent(devices,item);
+    await check();
+  });
+}
