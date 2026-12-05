@@ -299,3 +299,15 @@ test('logout failure is reported and repeated close retains failure', async () =
   assert.equal(s.db.budget_accounts.length, 0);
   assert.equal(s.codes.at(-1), 'FIXTURE_CLEANUP_FAILED');
 });
+
+test('uncertain external mutation preserves run-owned rows and revokes all acquired sessions',async()=>{
+  const s=setup();
+  await s.fixture.start();
+  const item=await s.fixture.seed();
+  s.fixture.preserveForRecovery();
+  await assert.rejects(s.fixture.close(),/cleanup failed/);
+  assert.equal(s.db.budget_accounts.length,1);
+  assert.equal(s.db.budget_accounts[0].id,item.id);
+  assert.equal(s.active.size,0);
+  assert.equal(s.codes.at(-1),'FIXTURE_CLEANUP_FAILED');
+});

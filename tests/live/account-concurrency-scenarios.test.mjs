@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as service from '../../scripts/account-storage.mjs';
 import { createServiceProbe, checkProbeRequest } from './account-concurrency-client.mjs';
-import { runSequential, runRaces } from './account-concurrency-scenarios.mjs';
+import { runSequential, runRaces, assertInventory } from './account-concurrency-scenarios.mjs';
 import { createMutationBarrier } from './account-concurrency-barrier.mjs';
 
 // Synthetic client implements only the query-builder transport used by the real service.
@@ -189,4 +189,15 @@ test('request guard rejects alternate profiles, preferences, methods and duplica
     assert.throws(()=>checkProbeRequest({url:url+query,method:'DELETE',headers},context),/rejected/);
   }
   assert.throws(()=>checkProbeRequest({url,method:'POST',headers},context),/rejected/);
+});
+
+test('complete fixture inventory rejects unexpected, missing, duplicate and collateral changed rows',()=>{
+  const first={id:'a',name:'A',included:true,updatedAt:'2026-12-05T00:00:00.000Z'};
+  const second={...first,id:'b',name:'B'};
+  const expected=new Map([['a',first],['b',second]]);
+  assert.doesNotThrow(()=>assertInventory([second,first],expected));
+  for(const rows of [[first],[first,first],[first,{...second,id:'c'}],[first,{...second,included:false}],[first,{...second,updatedAt:'2026-12-06T00:00:00.000Z'}]]){
+    assert.throws(()=>assertInventory(rows,expected,'a'));
+  }
+  assert.doesNotThrow(()=>assertInventory([{...first,included:false},second],expected,'a'));
 });

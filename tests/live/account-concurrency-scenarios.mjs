@@ -4,11 +4,34 @@ export function successful(result) {
   assert.equal(result.ok, true, 'Expected successful account service operation');
   return result.value;
 }
-export async function catalog(device) {
+// Shared expected state belongs to the scenario's device set, not a session cache.
+const inventories = new WeakMap();
+function inventory(devices) {
+  let state = inventories.get(devices[0]);
+  if (!state) {
+    state = new Map();
+    for (const device of devices.slice(0,2)) inventories.set(device,state);
+  }
+  return state;
+}
+export function assertInventory(rows, expected, changing = null) {
+  assert.equal(rows.length, expected.size);
+  assert.equal(new Set(rows.map(row=>row.id)).size, rows.length);
+  for (const row of rows) {
+    const prior = expected.get(row.id);
+    assert.ok(expected.has(row.id), 'Unexpected fixture account');
+    assert.equal(typeof row.included,'boolean');
+    assert.ok(Number.isFinite(Date.parse(row.updatedAt)));
+    if (row.id !== changing) assert.deepEqual(row,prior);
+  }
+}
+export async function catalog(device, changing = null) {
   const result = await device.call('load');
   const rows = successful(result);
   assert.deepEqual(result.writes, []);
   assert.ok(Array.isArray(rows));
+  const expected=inventories.get(device);
+  if(expected) assertInventory(rows,expected,changing);
   return rows;
 }
 export function account(rows, fixture) {
@@ -18,10 +41,12 @@ export function account(rows, fixture) {
   return found[0];
 }
 export async function sameAccount(devices, fixture, expected) {
-  const rows = await Promise.all(devices.slice(0,2).map(catalog));
+  const state=inventory(devices);
+  const rows = await Promise.all(devices.slice(0,2).map(device=>catalog(device,fixture.id)));
   const current = account(rows[0], fixture);
   assert.deepEqual(account(rows[1], fixture), current);
   if (expected) assert.deepEqual(current, expected);
+  state.set(fixture.id,current);
   return current;
 }
 export function mutationEvidence(result, method, expectedRevision, count) {
@@ -40,13 +65,17 @@ export function rejected(result, method = null, revision = null) {
   else assert.deepEqual(result.writes, []);
 }
 export async function newAccount(fixture, devices) {
+  const state=inventory(devices);
   const item = await fixture.seed();
+  assert.ok(!state.has(item.id));
+  state.set(item.id,null);
   await Promise.all(devices.map(device => device.allow(item)));
-  const before = await Promise.all(devices.slice(0,2).map(catalog));
+  const before = await Promise.all(devices.slice(0,2).map(device=>catalog(device,item.id)));
   const first = account(before[0], item);
   assert.deepEqual(account(before[1], item), first);
   assert.equal(first.name, item.names[0]);
   assert.equal(first.included, true);
+  state.set(item.id,first);
   return { item, before, first };
 }
 export async function update(device, rows, item, patch) {
@@ -66,7 +95,8 @@ export function advanced(current, first, patch) {
   assert.ok(Date.parse(current.updatedAt) > Date.parse(first.updatedAt));
 }
 export async function absent(devices, item) {
-  for (const rows of await Promise.all(devices.map(catalog))) {
+  inventory(devices).delete(item.id);
+  for (const rows of await Promise.all(devices.map(device=>catalog(device)))) {
     assert.equal(rows.some(row => row.id === item.id), false);
   }
 }
@@ -79,7 +109,7 @@ export async function runSequential({ fixture, devices, report }) {
   const [a,b,witness] = devices;
   await group('ACCOUNT_EMPTY_BASELINE', report, async () => {
     for (let i = 0; i < 2; i++) {
-      for (const rows of await Promise.all(devices.map(catalog))) assert.deepEqual(rows, []);
+      for (const rows of await Promise.all(devices.map(device=>catalog(device)))) assert.deepEqual(rows, []);
     }
   });
   await group('ACCOUNT_STALE_RENAME', report, async () => {
@@ -149,7 +179,7 @@ export async function runRaces({ fixture, devices, report }) {
         await ticket.reached();
         await update(b,before[1],item,winningPatch);
         // A is blocked inside its mutation, so read the winner through B only.
-        const current = account(await catalog(b),item);
+        const current = account(await catalog(b,item.id),item);
         advanced(current,first,winningPatch);
         ticket.release();
         rejected(await pending,method,first.updatedAt);

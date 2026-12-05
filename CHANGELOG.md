@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2B.2 review: reject ambiguous mutation responses and unsafe profiles/preferences, bound browser operations, preserve uncertain rows for recovery while revoking sessions, and validate complete scenario inventories and returned row identities.
+
 - Issue #60 Phase 2B.2: add protected account-storage service concurrency scenarios, scoped token-only SDK clients, deterministic real mutation barriers and exact response/cleanup checks; expand credential-free orchestration and syntax regressions. Correct the synthetic CAS transport to match and mutate atomically; retain the exactly-one-winner assertion and reject late barrier requests. Reuse existing protected API stage; no application, database schema, workflow, credentials or production changes. Protected runtime evidence pending reviewed staging main.
 
 
