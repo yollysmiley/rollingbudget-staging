@@ -2,18 +2,42 @@ import { randomUUID } from 'node:crypto';
 import { requiredSettings, credentialForRole, checkEmptyReleaseOwner,
   logoutAccepted, verifiedCleanupSession } from './safety.mjs';
 
+export const STAGING_ORIGIN = 'https://phiscfwfuzeptetimdbo.supabase.co';
+
+// Claims correlate sessions returned by the trusted auth endpoint; this is not JWT signature verification.
+function sessionIdentity(session) {
+  try {
+    const parts = session.access_token.split('.');
+    if (parts.length !== 3) throw Error();
+    const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    if (claims.sub !== session.user.id || typeof claims.session_id !== 'string' || !claims.session_id) throw Error();
+    return claims.session_id;
+  } catch { throw new Error('Invalid account fixture session identity'); }
+}
+
 const select = 'id,user_id,name,included,updated_at';
 const eq = (key, value) => '&' + key + '=eq.' + encodeURIComponent(value);
 const ownerPath = (table, owner) => '/rest/v1/' + table + '?select=user_id' + eq('user_id', owner);
 
 // Isolated account-only fixtures. Do not use the release budget/rule cleanup path:
 // renamed account fixtures have a different ownership contract.
-export function createAccountConcurrencyFixture({ url, env, transport, recordFailure }) {
+export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, transport = globalThis.fetch, synthetic = false, recordFailure }) {
+  if (synthetic ? url !== 'https://synthetic.invalid' || transport === globalThis.fetch :
+      url !== STAGING_ORIGIN) throw new Error('Unapproved account fixture destination');
   const settings = requiredSettings(env);
   const run = randomUUID();
   const sessions = [];
   const fixtures = new Map();
   let owner, peer, witness, ready = false, started = false, closed = false;
+  let closing;
+  const pending = new Set();
+  const latest = new Map();
+  function track(action) {
+    const promise = Promise.resolve().then(action);
+    pending.add(promise);
+    promise.then(() => pending.delete(promise), () => pending.delete(promise));
+    return promise;
+  }
 
   async function request(path, session, method = 'GET', body) {
     const response = await transport(url + path, {
@@ -22,7 +46,7 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
         Authorization: 'Bearer ' + session.access_token,
         'Content-Type': 'application/json', Prefer: 'return=representation' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20000)
+      redirect: 'error', signal: AbortSignal.timeout(20000)
     });
     let data = null;
     try { data = JSON.parse(await response.text()); } catch {}
@@ -40,7 +64,7 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
       method: 'POST',
       headers: { apikey: settings.STAGING_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify(credentialForRole(settings, role)),
-      signal: AbortSignal.timeout(20000)
+      redirect: 'error', signal: AbortSignal.timeout(20000)
     });
     if (!result.ok) throw new Error('Account fixture authentication failed');
     const session = await result.json();
@@ -48,16 +72,35 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
     if (!session?.user?.id || !session.access_token || !session.refresh_token) {
       throw new Error('Invalid account fixture session');
     }
+    const id = sessionIdentity(session);
+    if (latest.has(id)) throw new Error('Duplicate account fixture session');
+    latest.set(id, session);
     return session;
+  }
+
+  // Call after a browser refresh with the current session, before closing its context.
+  // Refuse an owner/session substitution; cleanup uses the latest observed token.
+  function observeSession(original, current) {
+    if (closed || !ready || ![owner, peer, witness].includes(original)) {
+      throw new Error('Account fixture session observation not authorized');
+    }
+    const id = sessionIdentity(original);
+    if (!current?.refresh_token || sessionIdentity(current) !== id ||
+        current.user.id !== original.user.id) throw new Error('Account fixture session identity mismatch');
+    latest.set(id, current);
   }
 
   async function empty(session) {
     await checkEmptyReleaseOwner(table => api(ownerPath(table, session.user.id), session), recordFailure);
   }
 
-  async function start() {
-    if (started || closed) throw new Error('Account fixture already started or closed');
+  function start() {
+    if (started || closed) return Promise.reject(new Error('Account fixture already started or closed'));
     started = true;
+    return track(startInternal);
+  }
+
+  async function startInternal() {
     try {
       owner = await signIn('A');
       peer = await signIn('A');
@@ -89,9 +132,13 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
     }
   }
 
-  async function seed() {
-    if (!ready || closed) throw new Error('Account fixture setup not authorized');
-    const id = 'integration-' + run + '-' + randomUUID();
+  function seed() {
+    if (!ready || closed) return Promise.reject(new Error('Account fixture setup not authorized'));
+    return track(seedInternal);
+  }
+
+  async function seedInternal() {
+    const id = 'integration-' + run.replaceAll('-', '') + '-' + randomUUID().replaceAll('-', '');
     const names = Object.freeze(['Concurrency ' + id, 'Renamed ' + id, 'Retried ' + id]);
     const fixture = Object.freeze({ id, names });
     // Track before POST: a failed response can conceal a committed insert.
@@ -109,9 +156,17 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
     }
   }
 
-  async function close() {
-    if (closed) return;
-    closed = true;
+  function close() {
+    if (!closing) {
+      closed = true;
+      closing = closeInternal();
+    }
+    return closing;
+  }
+
+  async function closeInternal() {
+    // No new setup may begin after close; drain already accepted operations.
+    await Promise.allSettled([...pending]);
     let failed = false;
     try {
       if (ready) {
@@ -136,13 +191,17 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
           } catch { failed = true; }
         }
         await empty(cleanup);
-        await empty(witness);
+        await empty(latest.get(sessionIdentity(witness)) || witness);
       }
     } catch { failed = true; }
     finally {
       // Revoke each distinct session, not each owner, including partially acquired sessions.
       const tokens = new Set();
-      for (const session of sessions) {
+      const revocations = sessions.map(original => {
+        try { return latest.get(sessionIdentity(original)) || original; }
+        catch { return original; }
+      });
+      for (const session of revocations) {
         if (tokens.has(session.access_token)) continue;
         tokens.add(session.access_token);
         try {
@@ -157,24 +216,29 @@ export function createAccountConcurrencyFixture({ url, env, transport, recordFai
     }
   }
 
-  return { start, seed, close };
+  return { start, seed, close, observeSession };
 }
 
 // Each session gets its own storage partition. Always close every acquired context.
-export async function withAccountConcurrencyContexts(browser, sessions, open, execute, recordFailure) {
+export async function withAccountConcurrencyContexts(browser, sessions, open, execute, recordFailure, view = 'desktop') {
+  if (!['desktop', 'mobile'].includes(view)) throw new Error('Invalid account fixture view');
+  const options = view === 'mobile'
+    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    : { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false };
   const contexts = [];
-  let failed = false;
+  let failed = false, stage = 'FIXTURE_SETUP_FAILED';
   try {
     const pages = [];
     for (const session of [sessions.owner, sessions.peer, sessions.witness]) {
-      const context = await browser.newContext({ locale: 'en-US', trace: 'off' });
+      const context = await browser.newContext({ ...options, locale: 'en-US', baseURL: 'http://127.0.0.1:4174' });
       contexts.push(context);
       pages.push(await open(context, session));
     }
+    stage = 'ACCOUNT_CONCURRENCY_FAILED';
     await execute(pages);
   } catch {
     failed = true;
-    recordFailure('FIXTURE_SETUP_FAILED');
+    recordFailure(stage);
   } finally {
     for (const context of contexts.reverse()) {
       try { await context.close(); }

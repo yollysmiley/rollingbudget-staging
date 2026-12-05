@@ -93,7 +93,7 @@ test('reporter emits only allowlisted exact stage annotations for recognized fai
 
 test('reporter recognizes every fixed failure stage without arbitrary output', () => {
   const title = 'mobile credentialed recurring dates and January planning survive reload';
-  const stages = ["FIXTURE_AUTH_FAILED","FIXTURE_YEARS_NOT_EMPTY","FIXTURE_ACCOUNTS_NOT_EMPTY","FIXTURE_RULES_NOT_EMPTY","FIXTURE_CATEGORIES_NOT_EMPTY","FIXTURE_PREFLIGHT_FAILED","FIXTURE_SETUP_FAILED","RECURRING_PERSISTENCE_FAILED","JANUARY_PROJECTION_FAILED","ROUTE_RESTORATION_FAILED","FIXTURE_CLEANUP_FAILED"];
+  const stages = ["FIXTURE_AUTH_FAILED","FIXTURE_YEARS_NOT_EMPTY","FIXTURE_ACCOUNTS_NOT_EMPTY","FIXTURE_RULES_NOT_EMPTY","FIXTURE_CATEGORIES_NOT_EMPTY","FIXTURE_PREFLIGHT_FAILED","FIXTURE_SETUP_FAILED","ACCOUNT_CONCURRENCY_FAILED","RECURRING_PERSISTENCE_FAILED","JANUARY_PROJECTION_FAILED","ROUTE_RESTORATION_FAILED","FIXTURE_CLEANUP_FAILED"];
   assert.deepEqual(capture(reporter => reporter.onTestEnd({ title }, {
     status: 'failed', annotations: stages.map(description => ({ type: 'safe-live-stage', description }))
   })), ['FAILED ' + title, 'DIAGNOSTIC TEST_FAILED; sensitive details suppressed.',
