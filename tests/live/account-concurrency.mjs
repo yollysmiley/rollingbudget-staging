@@ -74,8 +74,9 @@ export async function executeAccountConcurrency({ fixture, open, report, recordF
   report('PASS','ACCOUNT_CONCURRENCY_CLEANUP');
 }
 
-export async function openDevice(browser, session, witness, foreignOwner, key, assets) {
-  const opening = browser.newContext({ serviceWorkers:'block', locale:'en-US' });
+export async function openDevice(browser, session, witness, foreignOwner, key, assets, synthetic = false) {
+  if (synthetic && (key !== 'sb_publishable_synthetic' || !session.access_token.startsWith('synthetic-') || !session.user.id.startsWith('synthetic-'))) throw new Error('Synthetic identity required');
+  const opening = browser.newContext({ serviceWorkers:'block', locale:'en-US', offline:synthetic });
   let context;
   try { context = await bounded(() => opening); }
   catch {
@@ -85,6 +86,7 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
   const barrier = createMutationBarrier();
   const allowed = new Map(), pending = new Set();
   const owner = session.user.id, token = session.access_token;
+  const script = synthetic ? '/synthetic-sdk.js' : SDK;
   let sdkLoaded = false, routeFailed = false, closed = false, uncertain = false;
   try {
     await bounded(() => context.route('**/*',async route => {
@@ -92,8 +94,8 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
         if (closed || uncertain) throw new Error('Account probe inactive');
         const request = route.request(), url = new URL(request.url());
         if (url.origin === LOCAL && url.pathname === '/' && !url.search && request.method()==='GET') {
-          return await route.fulfill({ contentType:'text/html', body:'<!doctype html><meta charset="utf-8"><script src="'+SDK+'"></script>',
-            headers:{ 'Content-Security-Policy':"default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src "+STAGING_ORIGIN+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
+          return await route.fulfill({ contentType:'text/html', body:'<!doctype html><meta charset="utf-8"><script src="'+script+'"></script>',
+            headers:{ 'Content-Security-Policy':"default-src 'none'; script-src 'self'"+(synthetic?'':' https://cdn.jsdelivr.net')+"; connect-src "+STAGING_ORIGIN+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } });
         }
         if (url.origin === LOCAL && url.pathname === '/favicon.ico' && !url.search && request.method()==='GET') {
           return await route.fulfill({status:204,body:''});
@@ -101,7 +103,8 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
         if (url.origin === LOCAL && !url.search && request.method()==='GET' && assets.has(url.pathname)) {
           return await route.fulfill({contentType:'text/javascript',body:assets.get(url.pathname)});
         }
-        if (!sdkLoaded && request.url()===SDK && request.method()==='GET') return await route.continue();
+        if (!synthetic && !sdkLoaded && request.url()===SDK && request.method()==='GET') return await route.continue();
+        if (synthetic) throw new Error('Synthetic external network blocked');
         if (url.origin === STAGING_ORIGIN) {
           const headers = new Headers(await request.allHeaders());
           const method = request.method();
@@ -181,7 +184,7 @@ export async function runAccountConcurrency({env=process.env}={}) {
     (status==='PASS'?console.log:console.error)(status+' '+code);
   };
   const recordFailure=code=>console.error('DIAGNOSTIC '+(FAILURE_CODES.has(code)?code:'ACCOUNT_CONCURRENCY_FAILED')+'; sensitive details suppressed.');
-  const assets=new Map(await Promise.all([...modulePaths].map(async ([path,file])=>[path,await readFile(file)])));
+  const assets=await loadProbeAssets();
   const app=await readFile(new URL('../../dist/rollover-budget-app.html',import.meta.url),'utf8');
   if(!app.includes('<script src="'+SDK+'"></script>')) throw new Error('Staging SDK contract changed');
   const {chromium}=await import('@playwright/test');
@@ -201,4 +204,8 @@ export async function runAccountConcurrency({env=process.env}={}) {
     }
   }
   if(failed) throw new Error('Protected account concurrency failed');
+}
+
+export async function loadProbeAssets() {
+  return new Map(await Promise.all([...modulePaths].map(async ([path,file])=>[path,await readFile(file)])));
 }
