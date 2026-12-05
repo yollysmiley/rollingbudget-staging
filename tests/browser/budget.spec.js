@@ -1,3 +1,4 @@
+import { staleAccountRecovery, switchDuringAccountMutation, overlappingAccountMutations, resetAccountEditorsAcrossOwners } from './account-concurrency-fixture.js';
 import { mockSignedInBudget, expectAuthenticatedBudget, reloadWithHeldBudgetDiscovery, recurringSnapshot, recurringRuleSnapshot } from './auth-fixture.js';
 import { switchWhileAccountCatalogLoads } from './account-switch-fixture.js';
 import { holdCloudReconciliation, finishHeldReconciliation } from './reconciliation-fixture.js';
@@ -1431,3 +1432,65 @@ for (const entry of ['/app/index.html', '/rollover-budget-app.html']) {
     await expect(page.locator('#incomeBody')).toHaveCount(0);
   });
 }
+
+for (const action of ['rename', 'included', 'remove']) {
+  test('desktop account ' + action + ' rejects stale revision and succeeds after reload', async ({ page }) => {
+    await staleAccountRecovery(page, {
+      openManager: async () => {
+        await page.locator('#desktopSettingsButton').click();
+      },
+      manager: page.locator('#desktopAccountsManager'),
+      status: page.locator('#desktopAccountsStatus'),
+      action,
+      confirmRemove: () => queueBrandedResponse(page)
+    });
+  });
+
+  test('desktop pending account ' + action + ' response cannot publish previous owner state', async ({ page }) => {
+    await switchDuringAccountMutation(page, action, 'committed', async () => {
+      const incoming = page.locator('#desktopAccountsManager .account-manager-row[data-account-id="concurrency-b"]');
+      for (const control of ['rename', 'included', 'remove']) {
+        await expect(incoming.locator('[data-account-action="' + control + '"]')).toBeEnabled();
+      }
+      await expect(page.locator('#desktopAccountsManager [data-account-action="start-create"]')).toBeEnabled();
+    });
+    await page.locator('#desktopSettingsButton').click();
+    const manager = page.locator('#desktopAccountsManager');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-b"]')).toContainText('Independent checking');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-a"]')).toHaveCount(0);
+    await expect(page.locator('#desktopAccountsStatus')).toHaveText('');
+  });
+  test('desktop rejected account ' + action + ' response cannot publish previous owner error', async ({ page }) => {
+    await switchDuringAccountMutation(page, action, 'rejected', async () => {
+      const incoming = page.locator('#desktopAccountsManager .account-manager-row[data-account-id="concurrency-b"]');
+      for (const control of ['rename', 'included', 'remove']) {
+        await expect(incoming.locator('[data-account-action="' + control + '"]')).toBeEnabled();
+      }
+      await expect(page.locator('#desktopAccountsManager [data-account-action="start-create"]')).toBeEnabled();
+    });
+    await page.locator('#desktopSettingsButton').click();
+    const manager = page.locator('#desktopAccountsManager');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-b"]')).toContainText('Independent checking');
+    await expect(manager.locator('.account-manager-row[data-account-id="concurrency-a"]')).toHaveCount(0);
+    await expect(page.locator('#desktopAccountsStatus')).toHaveText('');
+  });
+}
+
+for (const returnToA of [false, true]) {
+  test('desktop obsolete account response cannot unlock a newer mutation ' + (returnToA ? 'after A-B-A' : 'after A-B'), async ({ page }) => {
+    await overlappingAccountMutations(page, {
+      returnToA, manager: page.locator('#desktopAccountsManager'), status: page.locator('#desktopAccountsStatus'),
+      openManager: async () => {
+      await page.locator('#desktopSettingsButton').click();
+      }
+    });
+  });
+}
+test('desktop account editors reset on owner change and return', async ({ page }) => {
+  await resetAccountEditorsAcrossOwners(page, {
+    manager: page.locator('#desktopAccountsManager'),
+    openManager: async () => {
+      await page.locator('#desktopSettingsButton').click();
+    }
+  });
+});

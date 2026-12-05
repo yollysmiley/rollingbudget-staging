@@ -1301,10 +1301,25 @@ async function retryRecurringSynchronization() {
 }
 let recurringApplyBusy = false;
 let accountsBusy = false;
+let accountSessionEpoch = 0;
+let activeAccountMutation = null;
 let accountsMessage = '';
 let accountCreateOpen = false;
 let accountCreateIncluded = true;
 let accountEditingId = null;
+// An auth boundary invalidates UI work even when the same owner returns (A-B-A).
+function resetAccountInteraction() {
+  accountSessionEpoch++;
+  activeAccountMutation = null;
+  accountsBusy = false;
+  accountsMessage = '';
+  accountCreateOpen = false;
+  accountCreateIncluded = true;
+  accountEditingId = null;
+}
+function accountSessionMatches(owner, epoch) {
+  return currentUser?.id === owner && accountSessionEpoch === epoch;
+}
 function accountStatus(message) {
   accountsMessage = message;
   for (const id of ['desktopAccountsStatus', 'mobileAccountsStatus']) {
@@ -1515,30 +1530,32 @@ async function preflightExpenseMigration() {
 async function initializeAccounts() {
   const owner = currentUser?.id;
   if (!owner) return false;
+  const epoch = accountSessionEpoch;
   accountReadyOwner = null;
   budgetAccounts = [];
   try {
     const service = await import('./scripts/account-storage.mjs');
     const budgetModule = await import('./scripts/account-budget.mjs');
     const migrationModule = await import('./scripts/account-model.mjs');
+    if (!accountSessionMatches(owner, epoch)) return false;
     const accounts = await service.loadOrSeedAccounts(supabaseClient, owner, db);
-    if (currentUser?.id !== owner) return false;
+    if (!accountSessionMatches(owner, epoch)) return false;
     accountService = service;
     accountBudgetModule = budgetModule;
     accountMigrationModule = migrationModule;
     budgetAccounts = accounts;
     await migrateLoadedIncome();
-    if (currentUser?.id !== owner) return false;
+    if (!accountSessionMatches(owner, epoch)) return false;
     await preflightExpenseMigration();
-    if (currentUser?.id !== owner) return false;
+    if (!accountSessionMatches(owner, epoch)) return false;
     accountReadyOwner = owner;
     accountsMessage = '';
     renderAccounts();
     await initializeExpenseCategories();
-    return true;
+    return accountSessionMatches(owner, epoch);
   } catch (error) {
     console.error('Accounts could not be loaded or income migrated:', error);
-    if (currentUser?.id === owner) {
+    if (accountSessionMatches(owner, epoch)) {
       accountReadyOwner = null;
       budgetAccounts = [];
       renderAccounts();
@@ -1550,6 +1567,9 @@ async function initializeAccounts() {
 async function runAccountAction(action, id, value) {
   if (accountsBusy || !accountService || !currentUser || accountReadyOwner !== currentUser.id) return;
   const owner = currentUser.id;
+  const operation = { owner, epoch: accountSessionEpoch };
+  activeAccountMutation = operation;
+  const isCurrent = () => activeAccountMutation === operation && accountSessionMatches(owner, operation.epoch);
   accountsBusy = true;
   accountsMessage = '';
   renderAccounts();
@@ -1567,9 +1587,9 @@ async function runAccountAction(action, id, value) {
       await accountService.deleteAccount(supabaseClient, owner, budgetAccounts, id, db);
     }
     // Never publish a previous owner's result into a newly authenticated session.
-    if (currentUser?.id !== owner) return;
+    if (!isCurrent()) return;
     const latest = await accountService.loadOrSeedAccounts(supabaseClient, owner);
-    if (currentUser?.id !== owner) return;
+    if (!isCurrent()) return;
     budgetAccounts = latest;
     accountCreateOpen = false;
     accountEditingId = null;
@@ -1577,12 +1597,16 @@ async function runAccountAction(action, id, value) {
     render();
   } catch (error) {
     console.error('Account change failed:', error);
-    if (currentUser?.id === owner) {
+    if (isCurrent()) {
       accountStatus(error.message || 'Account changes could not be saved.');
     }
   } finally {
-    accountsBusy = false;
-    if (currentUser?.id === owner) renderAccounts();
+    // A superseded operation must not release a newer session's mutation lock.
+    if (activeAccountMutation === operation) {
+      activeAccountMutation = null;
+      accountsBusy = false;
+      if (accountSessionMatches(owner, operation.epoch)) renderAccounts();
+    }
   }
 }
 document.addEventListener('submit', event => {
@@ -1601,7 +1625,7 @@ document.addEventListener('submit', event => {
 });
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-account-action]');
-  if (!button || accountsBusy) return;
+  if (!button || accountsBusy || !currentUser || accountReadyOwner !== currentUser.id) return;
   if (button.dataset.accountAction === 'cancel-rename') {
     accountEditingId = null;
     renderAccounts();
@@ -1625,7 +1649,10 @@ document.addEventListener('click', event => {
     accountEditingId = id;
     renderAccounts();
   } else if (button.dataset.accountAction === 'remove') {
-    void rbConfirm('Remove ' + account.name + '? This cannot be undone.', { acceptLabel: 'Remove account' }).then(confirmed => { if (confirmed) void runAccountAction('remove', id); });
+    const owner = currentUser.id, epoch = accountSessionEpoch;
+    void rbConfirm('Remove ' + account.name + '? This cannot be undone.', { acceptLabel: 'Remove account' }).then(confirmed => {
+      if (confirmed && accountSessionMatches(owner, epoch)) void runAccountAction('remove', id);
+    });
   }
 });
 document.addEventListener('change', event => {
@@ -1662,6 +1689,7 @@ async function initApp() {
       currentUser = null;
       accountReadyOwner = null;
       budgetAccounts = [];
+      resetAccountInteraction();
       ensureRecurringSyncOwner(null);
       db = {};
       document.documentElement.classList.remove("budget-authenticated");
@@ -1678,22 +1706,24 @@ async function initApp() {
       gateMessage.textContent = 'Loading your selected account…';
       accountReadyOwner = null;
       budgetAccounts = [];
+      resetAccountInteraction();
+      const switchingEpoch = accountSessionEpoch;
       db = {};
       currentUser = session.user;
       selectedIdx = restoreSelectedMonth(activeYear);
       setTimeout(async () => {
         try {
           const verified = await supabaseClient.auth.getUser();
-          if (currentUser?.id !== switchingTo) return;
+          if (!accountSessionMatches(switchingTo, switchingEpoch)) return;
           if (verified.error || verified.data.user?.id !== switchingTo) {
             document.documentElement.classList.remove("budget-authenticated");
             window.location.replace(home);
             return;
           }
           await loadAllYears();
-          if (currentUser?.id !== switchingTo) return;
+          if (!accountSessionMatches(switchingTo, switchingEpoch)) return;
           const ready = await initializeAccounts();
-          if (currentUser?.id !== switchingTo) return;
+          if (!accountSessionMatches(switchingTo, switchingEpoch)) return;
           if (!ready) {
             gateMessage.textContent = 'Could not load accounts. Refresh to retry.';
             return;
@@ -1706,7 +1736,7 @@ async function initApp() {
           if (recurringSyncScopes.length) void retryRecurringSynchronization();
         } catch (error) {
           console.error('Could not restore the selected account:', error);
-          if (currentUser?.id === switchingTo) {
+          if (accountSessionMatches(switchingTo, switchingEpoch)) {
             gateMessage.textContent = 'Could not load the selected account. Refresh to retry.';
           }
         }
