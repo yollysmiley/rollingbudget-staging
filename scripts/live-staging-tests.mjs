@@ -231,4 +231,14 @@ try {
   }
 }
 
+// Run only after the existing protected API checks and cleanup succeeded.
+if (!failures) {
+  try {
+    const { runAccountConcurrency } = await import('../tests/live/account-concurrency.mjs');
+    await runAccountConcurrency();
+  } catch {
+    failures++;
+    console.error('FAIL account concurrency (sensitive details suppressed)');
+  }
+}
 process.exitCode = failures ? 1 : 0;
