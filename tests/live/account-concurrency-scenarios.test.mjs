@@ -40,10 +40,12 @@ export function syntheticSuite({ hooks = [async()=>{},async()=>{},async()=>{}], 
     assert.equal(request.credentials,'omit');
     requests.push(request.method);
     if (url.pathname.endsWith('budget_recurring_rules')) return Response.json([]);
+    // Decode the body before matching. The synthetic database's conditional
+    // match and mutation must be one atomic, non-awaiting operation.
+    const patch = request.method === 'PATCH' ? await request.json() : undefined;
     const matches = rows.filter(row => (row.user_id === owner || leak) &&
       [...url.searchParams].filter(([k])=>k !== 'select').every(([k,v])=>v === 'eq.' + row[k]));
     if (request.method === 'PATCH') {
-      const patch = await request.json();
       for (const row of matches) Object.assign(row,patch);
     }
     if (request.method === 'DELETE') for (const row of matches) rows.splice(rows.indexOf(row),1);
@@ -127,22 +129,30 @@ test('one-shot mutation barrier delays a matching request and rejects unexpected
   ticket.release();
   await held;
   assert.equal(sent,true);
+  await assert.rejects(gate.hold(spec),/Unexpected/);
+  ticket.dispose();
   const wrong=gate.arm(spec);
   await assert.rejects(gate.hold({...spec,id:'other'}),/Unexpected/);
   await assert.rejects(wrong.reached(),/not reached/);
+  wrong.dispose();
 });
 
 test('mutation barrier bounds both missing and held requests and supports teardown',async()=>{
   const spec={method:'DELETE',id:'fixture',revision:'r1'};
   const gate=createMutationBarrier(10);
-  await assert.rejects(gate.arm(spec).reached(),/not reached/);
+  const missing=gate.arm(spec);
+  await assert.rejects(missing.reached(),/not reached/);
+  await assert.rejects(gate.hold(spec),/cancelled/);
+  missing.dispose();
   const ticket=gate.arm(spec);
   const held=assert.rejects(gate.hold(spec),/timed out/);
   await ticket.reached();
   await held;
+  ticket.dispose();
   const fresh=gate.arm(spec);
   const cancelled=assert.rejects(gate.hold(spec),/cancelled/);
   await fresh.reached();
   gate.cancel();
   await cancelled;
+  fresh.dispose();
 });

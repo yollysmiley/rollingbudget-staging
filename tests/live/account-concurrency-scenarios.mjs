@@ -152,6 +152,7 @@ export async function runRaces({ fixture, devices, report }) {
         advanced(current,first,winningPatch);
         ticket.release();
         rejected(await pending,method,first.updatedAt);
+        ticket.dispose();
         await sameAccount(devices,item,current);
         // A fresh retry must work while preserving the winner's other fields.
         if (variant === 'delete') {
@@ -164,6 +165,7 @@ export async function runRaces({ fixture, devices, report }) {
       } finally {
         ticket.cancel();
         await pending;
+        ticket.dispose();
       }
     }
   });
@@ -194,6 +196,8 @@ export async function runRaces({ fixture, devices, report }) {
         gateA.cancel();
         gateB?.cancel();
         await Promise.allSettled([one,two].filter(Boolean));
+        gateA.dispose();
+        gateB?.dispose();
       }
     }
     const { item,before,first } = await newAccount(fixture,devices);
