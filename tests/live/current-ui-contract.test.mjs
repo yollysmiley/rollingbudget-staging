@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../../rollover-budget-app.html', import.meta.url), 'utf8');
 const revisions = readFileSync(new URL('../../scripts/budget-revision.mjs', import.meta.url), 'utf8');
 const authenticated = readFileSync(new URL('./authenticated.spec.js', import.meta.url), 'utf8');
+const lifecycle = readFileSync(new URL('./fixture-lifecycle.mjs', import.meta.url), 'utf8');
 const apiTests = readFileSync(new URL('../../scripts/live-staging-tests.mjs', import.meta.url), 'utf8');
 
 test('authenticated tests target the active staging table and dashboard contract', () => {
@@ -18,7 +19,8 @@ test('authenticated tests target the active staging table and dashboard contract
   assert.doesNotMatch(app, /from\("budget_ui_years"\)\.upsert\(/);
   assert.match(authenticated, /#incomeBody/);
   assert.match(authenticated, /currentUser\?\.id/);
-  assert.match(authenticated, /budget_ui_years/);
+  assert.match(lifecycle, /budget_ui_years/);
+  assert.match(authenticated, /createFixtureLifecycle/);
   assert.doesNotMatch(authenticated, /rb2Account|#paycheckContainer|#excludedBucketContainer|\/rest\/v1\/budget_data/);
 });
 
