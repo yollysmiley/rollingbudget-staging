@@ -4,13 +4,16 @@ import { openDevice, loadProbeAssets } from '../live/account-concurrency.mjs';
 // Deliberately synthetic SDK: validates the real browser bootstrap and request guard,
 // not the deferred upstream SDK contract. No external network is permitted.
 const sdk = `window.supabase={createClient(origin,key,options){
-  return {from(table){const params=new URLSearchParams();const query={
+  return {from(table){const params=new URLSearchParams();let method='GET',body;const query={
+    update(value){method='PATCH';body=value;return query;},
+    delete(){method='DELETE';return query;},
     select(value){params.set('select',value);return query;},
     eq(name,value){params.set(name,'eq.'+value);return query;},
     then(resolve,reject){return (async()=>{
       const token=await options.accessToken();
       const response=await options.global.fetch(origin+'/rest/v1/'+table+'?'+params,{
-        headers:{apikey:key,authorization:'Bearer '+token}
+        method,body:body?JSON.stringify(body):undefined,
+        headers:{apikey:key,authorization:'Bearer '+token,...(method==='GET'?{}:{prefer:'return=representation','content-type':'application/json'})}
       });
       return {data:await response.json(),error:null};
     })().then(resolve,reject);}
@@ -39,5 +42,48 @@ test('account probe opens isolated offline browser contexts and rejects external
 });
 test('synthetic browser mode rejects non-synthetic credentials before context creation',async({browser})=>{
   await expect(openDevice(browser,{user:{id:'real'},access_token:'real'},false,'real','sb_publishable_synthetic',new Map(),true)).rejects.toThrow('Synthetic identity required');
+  expect(browser.contexts()).toHaveLength(0);
+});
+
+test('offline browser mutation barrier holds releases and cancels guarded writes',async({browser})=>{
+  const assets=await loadProbeAssets();
+  assets.set('/synthetic-sdk.js',sdk);
+  const id='integration-'+'c'.repeat(32)+'-'+'d'.repeat(32);
+  const names=['Concurrency ','Renamed ','Retried '].map(prefix=>prefix+id);
+  let row={id,name:names[0],included:true,updated_at:'2025-01-01T00:00:00.000Z'};
+  let writes=0;
+  const device=await openDevice(browser,{user:{id:'synthetic-owner'},access_token:'synthetic-a'},false,'synthetic-owner','sb_publishable_synthetic',assets,true,async({url,method,body})=>{
+    const query=new URL(url).searchParams;
+    expect(query.get('user_id')).toBe('eq.synthetic-owner');
+    if(method==='GET')return [row];
+    expect(method).toBe('PATCH');
+    expect(query.get('id')).toBe('eq.'+id);
+    expect(query.get('updated_at')).toBe('eq.'+row.updated_at);
+    writes++;
+    row={...row,...body};
+    return [{id}];
+  });
+  try {
+    await device.allow({id,names});
+    const initial=await device.call('load');
+    expect(initial.ok).toBe(true);
+    const hold=device.arm({method:'PATCH',id,revision:row.updated_at});
+    const pending=device.call('update',{id,catalog:initial.value,patch:{name:names[1]}});
+    await hold.reached();
+    expect(writes).toBe(0);
+    hold.release();
+    expect(await pending).toMatchObject({ok:true,writes:[{method:'PATCH',count:1,identity:true}]});
+    hold.dispose();
+    expect(writes).toBe(1);
+    const latest=await device.call('load');
+    const cancelled=device.arm({method:'PATCH',id,revision:row.updated_at});
+    const second=device.call('update',{id,catalog:latest.value,patch:{name:names[2]}});
+    await cancelled.reached();
+    cancelled.cancel();
+    expect(await second).toMatchObject({ok:false,kind:'error',writes:[]});
+    cancelled.dispose();
+    expect(writes).toBe(1);
+    expect(row.name).toBe(names[1]);
+  } finally {await device.close();}
   expect(browser.contexts()).toHaveLength(0);
 });

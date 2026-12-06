@@ -74,8 +74,9 @@ export async function executeAccountConcurrency({ fixture, open, report, recordF
   report('PASS','ACCOUNT_CONCURRENCY_CLEANUP');
 }
 
-export async function openDevice(browser, session, witness, foreignOwner, key, assets, synthetic = false) {
+export async function openDevice(browser, session, witness, foreignOwner, key, assets, synthetic = false, syntheticResponse = null) {
   if (synthetic && (key !== 'sb_publishable_synthetic' || !session.access_token.startsWith('synthetic-') || !session.user.id.startsWith('synthetic-'))) throw new Error('Synthetic identity required');
+  if (syntheticResponse && !synthetic) throw new Error('Synthetic response requires offline mode');
   const opening = browser.newContext({ serviceWorkers:'block', locale:'en-US', offline:synthetic });
   let context;
   try { context = await bounded(() => opening); }
@@ -104,16 +105,21 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
           return await route.fulfill({contentType:'text/javascript',body:assets.get(url.pathname)});
         }
         if (!synthetic && !sdkLoaded && request.url()===SDK && request.method()==='GET') return await route.continue();
-        if (synthetic) throw new Error('Synthetic external network blocked');
+        if (synthetic && !syntheticResponse) throw new Error('Synthetic external network blocked');
         if (url.origin === STAGING_ORIGIN) {
           const headers = new Headers(await request.allHeaders());
           const method = request.method();
           if (method==='OPTIONS' && TABLES.includes(url.pathname) &&
               headers.get('origin')===LOCAL && (witness ? ['GET'] : ['GET','PATCH','DELETE']).includes(headers.get('access-control-request-method'))) {
+            if (synthetic) return await route.fulfill({status:204,headers:{'access-control-allow-origin':LOCAL,'access-control-allow-methods':'GET,PATCH,DELETE,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,prefer'}});
             return await route.continue();
           }
           checkProbeRequest({url:request.url(),method,headers,body:method==='PATCH'?request.postDataJSON():undefined},
             {owner,token,key,allowed,witness,foreignOwner});
+          if (synthetic) {
+            const rows = await syntheticResponse({url:request.url(),method,body:method==='PATCH'?request.postDataJSON():undefined});
+            return await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(rows),headers:{'access-control-allow-origin':LOCAL}});
+          }
           return await route.continue();
         }
         throw new Error('Unexpected account probe network destination');
