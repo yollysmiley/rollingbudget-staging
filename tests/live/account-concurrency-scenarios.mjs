@@ -49,19 +49,20 @@ export async function sameAccount(devices, fixture, expected) {
   state.set(fixture.id,current);
   return current;
 }
-export function mutationEvidence(result, method, expectedRevision, count) {
+export function mutationEvidence(result, method, expectedRevision, count, expectedId) {
   assert.equal(result.writes.length, 1);
   const write = result.writes[0];
   assert.equal(write.method, method);
+  assert.equal(write.id, expectedId);
   assert.equal(write.revision, expectedRevision);
   assert.ok(write.status >= 200 && write.status < 300);
   assert.equal(write.count, count);
   assert.equal(write.identity, true);
 }
-export function rejected(result, method = null, revision = null) {
+export function rejected(result, method = null, revision = null, expectedId = null) {
   assert.equal(result.ok, false);
   assert.equal(result.kind, 'conflict');
-  if (method) mutationEvidence(result, method, revision, 0);
+  if (method) mutationEvidence(result, method, revision, 0, expectedId);
   else assert.deepEqual(result.writes, []);
 }
 export async function newAccount(fixture, devices) {
@@ -82,12 +83,12 @@ export async function newAccount(fixture, devices) {
 export async function update(device, rows, item, patch) {
   const result = await device.call('update', { catalog: rows, id: item.id, patch });
   successful(result);
-  mutationEvidence(result, 'PATCH', account(rows,item).updatedAt, 1);
+  mutationEvidence(result, 'PATCH', account(rows,item).updatedAt, 1, item.id);
 }
 export async function remove(device, rows, item) {
   const result = await device.call('remove', { catalog: rows, id: item.id });
   successful(result);
-  mutationEvidence(result, 'DELETE', account(rows,item).updatedAt, 1);
+  mutationEvidence(result, 'DELETE', account(rows,item).updatedAt, 1, item.id);
 }
 export function advanced(current, first, patch) {
   assert.equal(current.id, first.id);
@@ -183,7 +184,7 @@ export async function runRaces({ fixture, devices, report }) {
         const current = account(await catalog(b,item.id),item);
         advanced(current,first,winningPatch);
         ticket.release();
-        rejected(await pending,method,first.updatedAt);
+        rejected(await pending,method,first.updatedAt,item.id);
         ticket.dispose();
         await sameAccount(devices,item,current);
         // A fresh retry must work while preserving the winner's other fields.
@@ -220,8 +221,8 @@ export async function runRaces({ fixture, devices, report }) {
         assert.equal(results.filter(result=>result.ok).length,1);
         const winner = results[0].ok ? 0 : 1;
         const methods = [methodA,'PATCH'];
-        mutationEvidence(results[winner],methods[winner],first.updatedAt,1);
-        rejected(results[1-winner],methods[1-winner],first.updatedAt);
+        mutationEvidence(results[winner],methods[winner],first.updatedAt,1,item.id);
+        rejected(results[1-winner],methods[1-winner],first.updatedAt,item.id);
         if (winner === 0 && opA === 'remove') await absent(devices,item);
         else advanced(await sameAccount(devices,item),first,winner === 0 ? patchA : patchB);
       } finally {

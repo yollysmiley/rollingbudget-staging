@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as service from '../../scripts/account-storage.mjs';
 import { createServiceProbe, checkProbeRequest } from './account-concurrency-client.mjs';
-import { runSequential, runRaces, assertInventory } from './account-concurrency-scenarios.mjs';
+import { runSequential, runRaces, assertInventory, mutationEvidence, rejected } from './account-concurrency-scenarios.mjs';
 import { createMutationBarrier } from './account-concurrency-barrier.mjs';
 
 // Synthetic client implements only the query-builder transport used by the real service.
@@ -209,4 +209,17 @@ test('unexpected owner inventory prevents another fixture insertion',async()=>{
   suite.rows.push({id:'unexpected',user_id:'a',name:'Unexpected',included:true,updated_at:'2026-12-05T00:00:00.000Z'});
   await assert.rejects(runRaces(suite),/scenario failed/);
   assert.equal(suite.rows.length,existing+1);
+});
+
+test('mutation evidence requires the intended account identity for winners and stale conflicts',()=>{
+  for(const method of ['PATCH','DELETE']){
+    const revision='2026-12-05T00:00:00.000Z';
+    const write={method,id:'other-account',revision,status:200,count:1,identity:true};
+    const winner={ok:true,writes:[write]};
+    assert.doesNotThrow(()=>mutationEvidence(winner,method,revision,1,'other-account'));
+    assert.throws(()=>mutationEvidence(winner,method,revision,1,'intended-account'),{code:'ERR_ASSERTION'});
+    const loser={ok:false,kind:'conflict',writes:[{...write,count:0}]};
+    assert.doesNotThrow(()=>rejected(loser,method,revision,'other-account'));
+    assert.throws(()=>rejected(loser,method,revision,'intended-account'),{code:'ERR_ASSERTION'});
+  }
 });
