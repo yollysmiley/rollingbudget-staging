@@ -54,6 +54,10 @@ function setup(options = {}) {
     if (init.method === 'GET') return options.malformed ? reply(null) : reply(db[table].filter(matches));
     assert.equal(owner, 'a', 'witness must never write');
     if (init.method === 'POST') {
+      if (options.unresolvedInsert) {
+        options.unresolvedInsert.promise.then(() => db.budget_accounts.push(JSON.parse(init.body)));
+        throw new Error('synthetic disconnected insert');
+      }
       if (options.insertGate) await options.insertGate.promise;
       const row = { ...JSON.parse(init.body), updated_at: 'revision-1' };
       assert.equal(row.user_id, owner);
@@ -298,4 +302,28 @@ test('logout failure is reported and repeated close retains failure', async () =
   await assert.rejects(s.fixture.close(), /cleanup failed/);
   assert.equal(s.db.budget_accounts.length, 0);
   assert.equal(s.codes.at(-1), 'FIXTURE_CLEANUP_FAILED');
+});
+
+test('uncertain external mutation preserves run-owned rows and revokes all acquired sessions',async()=>{
+  const s=setup();
+  await s.fixture.start();
+  const item=await s.fixture.seed();
+  s.fixture.preserveForRecovery();
+  await assert.rejects(s.fixture.close(),/cleanup failed/);
+  assert.equal(s.db.budget_accounts.length,1);
+  assert.equal(s.db.budget_accounts[0].id,item.id);
+  assert.equal(s.active.size,0);
+  assert.equal(s.codes.at(-1),'FIXTURE_CLEANUP_FAILED');
+});
+
+test('unresolved fixture insert suppresses cleanup even before a late commit and revokes sessions',async()=>{
+  const late=deferred(), s=setup({unresolvedInsert:late});
+  await s.fixture.start();
+  await assert.rejects(s.fixture.seed(),/creation failed/);
+  await assert.rejects(s.fixture.close(),/cleanup failed/);
+  assert.equal(s.active.size,0);
+  assert.equal(s.db.budget_accounts.length,0);
+  late.resolve(); await late.promise;
+  assert.equal(s.db.budget_accounts.length,1);
+  assert.equal(s.codes.at(-1),'FIXTURE_CLEANUP_FAILED');
 });

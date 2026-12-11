@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Issue #114 (114-A/B): add the independently verified Supabase JS 2.120.0 development-only dependency, locked package integrity and browser executable manifest; verify installed SDK bytes and reject mismatches before handing immutable verified content to callers. Add credential-free filesystem regressions and mandatory installed-package verification. Protected runner integration and actual SDK Chromium acceptance remain pending; no application or workflow changes.
+
+- Issue #60 Phase 2B.2: retain irreversible probe uncertainty across delayed browser observations and recheck the request lifecycle after asynchronous header reads; add credential-free timeout regression coverage.
+
+- Issue #60 Phase 2B.2: require exact intended account identity in successful and stale CAS mutation evidence; add negative credential-free regressions for update and delete responses.
+
+- Issue #60 Phase 2B.2 review: reject ambiguous mutation responses and unsafe profiles/preferences, bound browser operations, preserve uncertain rows for recovery while revoking sessions, and validate complete scenario inventories and returned row identities.
+
+- Issue #60 Phase 2B.2: add protected account-storage service concurrency scenarios, scoped token-only SDK clients, deterministic real mutation barriers and exact response/cleanup checks; expand credential-free orchestration and syntax regressions. Correct the synthetic CAS transport to match and mutate atomically; retain the exactly-one-winner assertion and reject late barrier requests. Reuse existing protected API stage; no application, database schema, workflow, credentials or production changes. Protected runtime evidence pending reviewed staging main.
+
+
 - Issue #60 Phase 2B.1 F-03A: preserve rejected authentication tokens for cleanup independently of accepted session identity and observed refresh; split negative-path regressions and assert exact revocation attempts and zero remaining active synthetic tokens.
 
 - Issue #60 Phase 2B.1 review F-01–F-06: serialize fixture close against pending setup, constrain destinations and redirects, correlate session IDs and observe refreshed tokens, configure separate browser viewports, distinguish scenario diagnostics and expand failure-path regressions.

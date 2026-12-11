@@ -29,7 +29,7 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
   const sessions = [];
   const fixtures = new Map();
   let owner, peer, witness, ready = false, started = false, closed = false;
-  let closing;
+  let closing, preserveRows = false;
   const pending = new Set();
   const latest = new Map();
   const acceptedSessionIds = new Map();
@@ -41,7 +41,9 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
   }
 
   async function request(path, session, method = 'GET', body) {
-    const response = await transport(url + path, {
+    let response;
+    try {
+      response = await transport(url + path, {
       method,
       headers: { apikey: settings.STAGING_PUBLISHABLE_KEY,
         Authorization: 'Bearer ' + session.access_token,
@@ -49,8 +51,14 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
       body: body === undefined ? undefined : JSON.stringify(body),
       redirect: 'error', signal: AbortSignal.timeout(20000)
     });
+    } catch {
+      if (method === 'POST' && path.startsWith('/rest/')) preserveRows = true;
+      throw new Error('Account fixture transport failed');
+    }
     let data = null;
-    try { data = JSON.parse(await response.text()); } catch {}
+    try { data = JSON.parse(await response.text()); } catch {
+      if (method === 'POST' && path.startsWith('/rest/')) preserveRows = true;
+    }
     return { ok: response.ok, status: response.status, data };
   }
 
@@ -158,6 +166,9 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     }
   }
 
+  // An uncertain external mutation cannot be proven safe by a subsequent read.
+  function preserveForRecovery() { preserveRows = true; }
+
   function close() {
     if (!closing) {
       closed = true;
@@ -171,7 +182,9 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     await Promise.allSettled([...pending]);
     let failed = false;
     try {
-      if (ready) {
+      if (preserveRows) {
+        failed = true;
+      } else if (ready) {
         const cleanup = await verifiedCleanupSession(owner, () => signIn('A'));
         // Account-only fixtures must never acquire dependent records. Do not delete
         // unrelated budgets, rules or categories to force account removal.
@@ -219,7 +232,7 @@ export function createAccountConcurrencyFixture({ url = STAGING_ORIGIN, env, tra
     }
   }
 
-  return { start, seed, close, observeSession };
+  return { start, seed, close, observeSession, preserveForRecovery };
 }
 
 // Each session gets its own storage partition. Always close every acquired context.

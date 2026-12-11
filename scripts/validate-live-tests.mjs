@@ -8,6 +8,11 @@ export const LIVE_TEST_SYNTAX_FILES = Object.freeze([
   'tests/live/safety.mjs',
   'tests/live/fixture-lifecycle.mjs',
   'tests/live/account-concurrency-fixture.mjs',
+  'tests/live/account-concurrency-client.mjs',
+  'tests/live/account-concurrency-scenarios.mjs',
+  'tests/live/account-concurrency-barrier.mjs',
+  'tests/live/account-concurrency-sdk.mjs',
+  'tests/live/account-concurrency.mjs',
   'scripts/live-staging-tests.mjs',
   'tests/live/b3-account-references.mjs',
 ]);
