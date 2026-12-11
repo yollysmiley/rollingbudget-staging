@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assertProtectedMain, executeAccountConcurrency, bounded } from './account-concurrency.mjs';
+import { assertProtectedMain, executeAccountConcurrency, bounded, openDevice } from './account-concurrency.mjs';
 
 test('protected account runner only accepts reviewed staging-main workflow identities',()=>{
   const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'yollysmiley/rollingbudget-staging',
@@ -84,4 +84,40 @@ test('deadline is bounded and unresolved client teardown requests recovery befor
   assert.equal(h.events.filter(x=>x==='preserve').length,3);
   assert.equal(h.events.at(-1),'fixture close');
   assert.deepEqual(h.reports,[]);
+});
+
+test('late false uncertainty observation cannot clear a timed-out probe',async()=>{
+  let resolveObservation, observeStarted, evaluations=0, closes=0;
+  const observation=new Promise(resolve=>{resolveObservation=resolve;});
+  const started=new Promise(resolve=>{observeStarted=resolve;});
+  const page={async goto(){},async exposeBinding(){},async evaluate(){
+    evaluations++;
+    if(evaluations===1)return true;
+    if(evaluations===2)return;
+    if(evaluations===3)return {ok:true,value:[],writes:[]};
+    if(evaluations===4){observeStarted();return observation;}
+    throw new Error('Unexpected page evaluation');
+  }};
+  const browser={async newContext(options){
+    assert.equal(options.offline,true);
+    return {async route(){},async newPage(){return page;},async close(){closes++;}};
+  }};
+  const device=await openDevice(browser,{user:{id:'synthetic-owner'},access_token:'synthetic-a'},false,
+    'synthetic-owner','sb_publishable_synthetic',new Map(),true,null,25);
+  const operation=device.call('load');
+  const deadline=assert.rejects(operation,/deadline/);
+  await started;
+  await deadline;
+  resolveObservation(false);
+  await new Promise(setImmediate);
+  await assert.rejects(device.call('load'),/Account probe closed/);
+  await assert.rejects(device.close(),/network contract failed/);
+  assert.equal(evaluations,4);
+  assert.equal(closes,1);
+});
+
+test('shortened synthetic call deadline is rejected before live context creation',async()=>{
+  const browser={async newContext(){assert.fail('Unexpected context creation');}};
+  await assert.rejects(openDevice(browser,{user:{id:'owner'},access_token:'token'},false,
+    'owner','sb_publishable_synthetic',new Map(),false,null,25),/Invalid synthetic call deadline/);
 });

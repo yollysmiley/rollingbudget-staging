@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #60 Phase 2B.2: retain irreversible probe uncertainty across delayed browser observations and recheck the request lifecycle after asynchronous header reads; add credential-free timeout regression coverage.
+
 - Issue #60 Phase 2B.2: require exact intended account identity in successful and stale CAS mutation evidence; add negative credential-free regressions for update and delete responses.
 
 - Issue #60 Phase 2B.2 review: reject ambiguous mutation responses and unsafe profiles/preferences, bound browser operations, preserve uncertain rows for recovery while revoking sessions, and validate complete scenario inventories and returned row identities.

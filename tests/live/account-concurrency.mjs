@@ -74,9 +74,11 @@ export async function executeAccountConcurrency({ fixture, open, report, recordF
   report('PASS','ACCOUNT_CONCURRENCY_CLEANUP');
 }
 
-export async function openDevice(browser, session, witness, foreignOwner, key, assets, synthetic = false, syntheticResponse = null) {
+export async function openDevice(browser, session, witness, foreignOwner, key, assets, synthetic = false, syntheticResponse = null, syntheticCallTimeoutMs = 60000) {
   if (synthetic && (key !== 'sb_publishable_synthetic' || !session.access_token.startsWith('synthetic-') || !session.user.id.startsWith('synthetic-'))) throw new Error('Synthetic identity required');
   if (syntheticResponse && !synthetic) throw new Error('Synthetic response requires offline mode');
+  if (!Number.isSafeInteger(syntheticCallTimeoutMs) || syntheticCallTimeoutMs <= 0 ||
+      (!synthetic && syntheticCallTimeoutMs !== 60000)) throw new Error('Invalid synthetic call deadline');
   const opening = browser.newContext({ serviceWorkers:'block', locale:'en-US', offline:synthetic });
   let context;
   try { context = await bounded(() => opening); }
@@ -108,6 +110,7 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
         if (synthetic && !syntheticResponse) throw new Error('Synthetic external network blocked');
         if (url.origin === STAGING_ORIGIN) {
           const headers = new Headers(await request.allHeaders());
+          if (closed || uncertain) throw new Error('Account probe inactive');
           const method = request.method();
           if (method==='OPTIONS' && TABLES.includes(url.pathname) &&
               headers.get('origin')===LOCAL && (witness ? ['GET'] : ['GET','PATCH','DELETE']).includes(headers.get('access-control-request-method'))) {
@@ -149,7 +152,7 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
     if(routeFailed) throw new Error('Account probe network setup failed');
     function track(action) {
       if(closed || uncertain) return Promise.reject(new Error('Account probe closed'));
-      const operation=bounded(action).catch(error => { uncertain=true; barrier.cancel(); throw error; });
+      const operation=bounded(action, syntheticCallTimeoutMs).catch(error => { uncertain=true; barrier.cancel(); throw error; });
       pending.add(operation);
       operation.then(()=>pending.delete(operation),()=>pending.delete(operation));
       return operation;
@@ -161,8 +164,10 @@ export async function openDevice(browser, session, witness, foreignOwner, key, a
       }); },
       call(operation,args={}) { return track(async()=>{
         const result=await page.evaluate(({operation,args})=>window.__accountProbe.call(operation,args),{operation,args});
-        uncertain ||= await bounded(() => page.evaluate(()=>window.__accountProbe.uncertain()));
-        if(routeFailed) return {ok:false,kind:'error',writes:[]};
+        // A timed-out caller can poison the probe while this read is pending.
+        // Never overwrite that decision with a late false observation.
+        if (await bounded(() => page.evaluate(()=>window.__accountProbe.uncertain()))) uncertain = true;
+        if(routeFailed || uncertain) return {ok:false,kind:'error',writes:[]};
         return result;
       }); },
       arm:barrier.arm,

@@ -118,3 +118,5 @@ Validate the complete hosted PR suite before merge, then inspect all scenario co
 ### Phase 2B.2 corrective safety
 
 Uncertain dispatched mutations or unresolved browser teardown poison the probe and suppress automated row cleanup; the fixture still attempts session revocation and fails the run. Recover only after establishing quiescence and exact fixture ownership; an empty read alone does not prove completion. Scenario reads compare the full run-owned inventory, including unchanged collateral rows, and mutations verify exact returned identity. No broad cleanup is authorized.
+
+A delayed browser uncertainty observation must never clear an already-poisoned probe after a call deadline. The interception boundary rechecks lifecycle state after asynchronous header reads before permitting dispatch. Shortened call deadlines are restricted to synthetic regression mode.
