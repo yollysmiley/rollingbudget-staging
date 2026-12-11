@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Issue #114 (114-A/B): add the independently verified Supabase JS 2.120.0 development-only dependency, locked package integrity and browser executable manifest; verify installed SDK bytes and reject mismatches before handing immutable verified content to callers. Add credential-free filesystem regressions and mandatory installed-package verification. Protected runner integration and actual SDK Chromium acceptance remain pending; no application or workflow changes.
+
 - Issue #60 Phase 2B.2: retain irreversible probe uncertainty across delayed browser observations and recheck the request lifecycle after asynchronous header reads; add credential-free timeout regression coverage.
 
 - Issue #60 Phase 2B.2: require exact intended account identity in successful and stale CAS mutation evidence; add negative credential-free regressions for update and delete responses.

@@ -1,0 +1,8 @@
+{
+  "name": "@supabase/supabase-js",
+  "version": "2.120.0",
+  "browserPath": "dist/umd/supabase.js",
+  "sha256": "41d8bb734a812c41b876a55beb410fe817b5f3910effa2c0cae5199efdd1e474",
+  "packageIntegrity": "sha512-OYTEJXaNElU3rx1lyIIsaA2kiGGN0yKDCWRhoYfL528hHyHAjiHaQw8Hulte+xRTaUkYLOCs2USyaGiL9xgRlA==",
+  "sourceCommit": "164e009e40f1a3e9293ca49af495ed4831e85360"
+}
